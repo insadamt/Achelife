@@ -1,11 +1,12 @@
 <?php
 
+// Tests Diary autosaves with the existing payload shape and revision rules, including corrections within completed Seasons.
+
 namespace Tests\Feature\Diary;
 
 use App\Models\DiarySetting;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\CreatesDiaryEntries;
 use Tests\TestCase;
@@ -77,14 +78,16 @@ class DiaryEntryTest extends TestCase
         $this->assertSame(10, $entry->client_revision);
     }
 
-    public function test_current_season_can_be_backfilled_but_completed_season_is_locked(): void
+    public function test_current_and_completed_seasons_can_be_backfilled(): void
     {
         $user = $this->diaryUserCreatedOn('2026-08-01');
         $entry = $this->autosaveDiary($user, '2026-08-10', today: '2026-08-18');
         $this->assertTrue($entry->is_completed);
 
-        $this->expectException(ValidationException::class);
-        $this->autosaveDiary($user, '2026-08-10', revision: 2, today: '2026-09-01');
+        $corrected = $this->autosaveDiary($user, '2026-08-10', text: 'A corrected historical entry.', revision: 2, today: '2026-09-01');
+        $this->assertSame($entry->id, $corrected->id);
+        $this->assertSame($entry->season_id, $corrected->season_id);
+        $this->assertSame('A corrected historical entry.', $corrected->plain_text);
     }
 
     public function test_language_settings_preserve_historical_entry_and_rtl_metadata(): void

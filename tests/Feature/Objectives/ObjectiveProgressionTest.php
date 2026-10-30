@@ -1,5 +1,7 @@
 <?php
 
+// Verifies Objective reward corrections using original Season ownership and the shared reward distribution.
+
 namespace Tests\Feature\Objectives;
 
 use App\Actions\Constitution\CreateLaw;
@@ -109,7 +111,7 @@ class ObjectiveProgressionTest extends TestCase
         $this->assertSame(25, $season->refresh()->season_points);
     }
 
-    public function test_completion_is_permanently_locked_after_the_season_ends(): void
+    public function test_completion_can_be_corrected_after_the_season_ends(): void
     {
         $user = $this->objectiveUserCreatedOn('2026-08-01', '2026-08-01');
         $season = $user->seasons()->firstOrFail();
@@ -118,10 +120,10 @@ class ObjectiveProgressionTest extends TestCase
 
         $this->actingAs($user)
             ->post("/seasons/{$season->id}/objectives/{$objective->id}/toggle")
-            ->assertSessionHasErrors('objective');
+            ->assertSessionHasNoErrors();
 
-        $this->assertNull($objective->refresh()->completed_at);
-        $this->assertSame(0, $season->refresh()->season_points);
+        $this->assertNotNull($objective->refresh()->completed_at);
+        $this->assertSame(300, $season->refresh()->season_points);
     }
 
     public function test_rebalancing_changes_only_objective_contribution_among_all_shared_sp_sources(): void

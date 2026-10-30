@@ -1,3 +1,5 @@
+> This phase records the original module design and its dependencies. Historical locking and frozen-rank rules below are superseded by [historical Season editing](../historical-season-editing.md), which explains current correction and replay behavior.
+
 # Phase 4 Diary
 
 ## Scope

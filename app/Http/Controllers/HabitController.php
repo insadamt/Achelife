@@ -1,5 +1,7 @@
 <?php
 
+// Serves module data for a user-owned selected Season; depends on Season synchronization and view factories to expose historical corrections.
+
 namespace App\Http\Controllers;
 
 use App\Actions\Habits\CreateHabit;
@@ -31,6 +33,10 @@ class HabitController extends Controller
         $today = $calendar->today($request->user());
         $currentSeason = $synchronizeOccurrences->execute($request->user(), $today);
         $displaySeason = $currentSeason ?? $request->user()->seasons()->latest('season_number')->firstOrFail();
+        $seasons = $request->user()->seasons()->orderByDesc('season_number')->get();
+        if ($request->filled('season')) {
+            $displaySeason = $seasons->firstWhere('id', $request->integer('season')) ?? abort(404);
+        }
         $settings = HabitSetting::query()->firstOrCreate(
             ['user_id' => $request->user()->id],
             ['calendar_labels' => HabitCalendarLabels::CalendarDates],
@@ -58,6 +64,7 @@ class HabitController extends Controller
                 'endDate' => $displaySeason->end_date->toDateString(),
                 'seasonPoints' => $displaySeason->season_points,
             ],
+            'seasons' => $seasons->map(fn ($season) => ['id' => $season->id, 'number' => $season->season_number]),
             'habits' => $habits,
             'intermission' => $currentSeason === null,
         ]);

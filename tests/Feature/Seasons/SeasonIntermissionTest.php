@@ -1,5 +1,7 @@
 <?php
 
+// Covers intermission lifecycle boundaries with dated mutations, permitting corrections to persisted Seasons while rejecting gap dates.
+
 namespace Tests\Feature\Seasons;
 
 use App\Actions\Constitution\RecordViolation;
@@ -172,7 +174,7 @@ class SeasonIntermissionTest extends TestCase
         }
     }
 
-    public function test_season_bound_module_mutations_are_blocked_during_intermission(): void
+    public function test_gap_dated_mutations_are_blocked_but_historical_objectives_remain_editable(): void
     {
         CarbonImmutable::setTestNow('2026-01-01 10:00:00');
         $user = $this->userWithPreference(SeasonRolloverPreference::Manual);
@@ -200,7 +202,6 @@ class SeasonIntermissionTest extends TestCase
                 'client_revision' => 1,
             ], $intermissionDate),
             fn () => app(RecordViolation::class)->execute($user, $law, $intermissionDate, $intermissionDate),
-            fn () => app(ToggleObjectiveCompletion::class)->execute($objective, $intermissionDate),
         ];
 
         foreach ($blockedMutations as $blockedMutation) {
@@ -216,7 +217,9 @@ class SeasonIntermissionTest extends TestCase
         $this->assertDatabaseMissing('habit_occurrences', ['habit_id' => $habit->id, 'occurrence_date' => '2026-02-15']);
         $this->assertDatabaseMissing('diary_entries', ['user_id' => $user->id, 'entry_date' => '2026-02-15']);
         $this->assertDatabaseMissing('violations', ['law_id' => $law->id, 'violation_date' => '2026-02-15']);
-        $this->assertNull($objective->refresh()->completed_at);
+        app(ToggleObjectiveCompletion::class)->execute($objective, $intermissionDate);
+        $this->assertNotNull($objective->refresh()->completed_at);
+        $this->assertSame(300, $season->refresh()->season_points);
     }
 
     public function test_nonseasonal_planning_money_and_settings_remain_writable_during_intermission(): void

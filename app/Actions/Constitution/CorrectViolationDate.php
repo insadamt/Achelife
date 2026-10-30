@@ -1,5 +1,7 @@
 <?php
 
+// Corrects violation dates within their original Season; depends on dated validation and per-Law penalty replay to preserve attribution.
+
 namespace App\Actions\Constitution;
 
 use App\Models\Law;
@@ -34,7 +36,7 @@ class CorrectViolationDate
             $currentSeason = $this->dateGuard->forCorrection($user, $lockedLaw, $date, $calendarToday);
 
             if ($lockedViolation->season_id !== $currentSeason->id) {
-                throw ValidationException::withMessages(['violation' => 'Completed Season violations are permanently locked.']);
+                throw ValidationException::withMessages(['violation' => 'Corrected dates must stay within the original Season.']);
             }
 
             $previousPenaltyTotal = $lockedLaw->violations()

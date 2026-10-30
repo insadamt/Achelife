@@ -1,9 +1,12 @@
+// Shows selected-Season Law outcomes and corrections; depends on Season history data and date-bounded violation dialogs.
+
 import { Head, router } from '@inertiajs/react';
 import { Archive, CircleAlert, Plus, Scale, ShieldCheck, TrendingDown, Undo2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
 import { Button, ModuleNavigation, Surface } from '../../components/ui';
+import { SeasonHistorySelect } from '../../features/seasons/SeasonHistorySelect';
 import { LawCard } from '../../features/constitution/LawCard';
 import { LawDetailsDrawer } from '../../features/constitution/LawDetailsDrawer';
 import { LawFormDrawer } from '../../features/constitution/LawFormDrawer';
@@ -12,6 +15,7 @@ import type { ConstitutionSeasonData, LawViewData, RecordedViolationFlashData } 
 
 interface ConstitutionPageProps {
     today: string;
+    seasons: { id: number; number: number }[];
     currentSeason: ConstitutionSeasonData;
     summary: {
         violationCount: number;
@@ -67,11 +71,11 @@ export default function ConstitutionIndex(props: ConstitutionPageProps) {
                     <ModuleNavigation active="active" indicatorGroup="constitution-views" items={[{ value: 'active', label: 'Active', href: '/constitution', count: props.laws.length, icon: <ShieldCheck aria-hidden="true" size={17} /> }, { value: 'archived', label: 'Archived', href: '/constitution/archived', icon: <Archive aria-hidden="true" size={17} /> }]} label="Constitution views" />
                 </header>
 
-                <p className="mb-4 text-sm font-semibold text-muted">Season {String(props.currentSeason.number).padStart(2, '0')}</p>
+                <SeasonHistorySelect route="/constitution" seasons={props.seasons} selectedSeasonId={props.currentSeason.id} />
 
                 {props.intermission && (
                     <p className="mb-5 rounded-2xl border border-warning/35 bg-warning/10 px-4 py-3 text-sm leading-6 text-warning">
-                        Intermission: Laws remain readable, but violations cannot be recorded until the next Season starts.
+                        Intermission: you can correct past Seasons. Dates outside a Season remain unavailable.
                     </p>
                 )}
 
@@ -96,7 +100,7 @@ export default function ConstitutionIndex(props: ConstitutionPageProps) {
                     <div className="space-y-2">
                         {props.laws.map((law) => (
                             <LawCard
-                                canRecord={!props.intermission}
+                                canRecord={lawCanReceiveViolation(props.currentSeason, props.today, law.createdOn)}
                                 key={law.id}
                                 law={law}
                                 onDetails={() => setDetailsLawId(law.id)}
@@ -112,7 +116,7 @@ export default function ConstitutionIndex(props: ConstitutionPageProps) {
             {recordingLaw && <RecordViolationDialog law={recordingLaw} onClose={() => setRecordingLawId(null)} season={props.currentSeason} today={props.today} />}
             {detailsLaw && (
                 <LawDetailsDrawer
-                    canRecord={!props.intermission}
+                    canRecord={lawCanReceiveViolation(props.currentSeason, props.today, detailsLaw.createdOn)}
                     law={detailsLaw}
                     onClose={() => setDetailsLawId(null)}
                     onEdit={() => {
@@ -163,4 +167,8 @@ function SummaryMetric({ className = '', danger = false, icon, label, value }: {
             </span>
         </div>
     );
+}
+
+function lawCanReceiveViolation(season: ConstitutionSeasonData, today: string, lawCreatedOn: string): boolean {
+    return lawCreatedOn <= season.endDate && lawCreatedOn <= today;
 }

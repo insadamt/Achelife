@@ -1,5 +1,7 @@
 <?php
 
+// Checks exact Task reward reversal using original completion snapshots, including reopening Tasks from finished Seasons.
+
 namespace Tests\Feature\Tasks;
 
 use App\Actions\Constitution\CreateLaw;
@@ -13,7 +15,6 @@ use App\Enums\LawSeverity;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class TaskCompletionRewardTest extends TestCase
@@ -89,7 +90,7 @@ class TaskCompletionRewardTest extends TestCase
         $this->assertSame(-100, $season->refresh()->season_points);
     }
 
-    public function test_finished_season_completion_cannot_be_reverted_or_deleted(): void
+    public function test_finished_season_completion_can_be_reopened_then_deleted(): void
     {
         $user = $this->userCreatedOn('2026-01-01');
         $task = $user->tasks()->create([
@@ -99,15 +100,11 @@ class TaskCompletionRewardTest extends TestCase
         ]);
         app(CompleteTask::class)->execute($user, $task, CarbonImmutable::parse('2026-01-15 09:00:00'));
 
-        try {
-            app(MarkTaskIncomplete::class)->execute($user, $task, CarbonImmutable::parse('2026-02-01'));
-            $this->fail('The historical completion should be locked.');
-        } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('task', $exception->errors());
-        }
-
-        $this->expectException(ValidationException::class);
+        app(MarkTaskIncomplete::class)->execute($user, $task, CarbonImmutable::parse('2026-02-01'));
+        $this->assertNull($task->refresh()->completed_at);
+        $this->assertSame(0, $user->seasons()->where('season_number', 1)->sole()->season_points);
         app(DeleteTaskOccurrence::class)->execute($task);
+        $this->assertModelMissing($task);
     }
 
     public function test_incomplete_task_survives_season_transition_and_remains_editable(): void

@@ -1,5 +1,7 @@
 <?php
 
+// Builds Task UI permissions from completion snapshots and reward services so historical completions can be reopened.
+
 namespace App\Support\Tasks;
 
 use App\Enums\TaskCompletionTiming;
@@ -24,7 +26,7 @@ class TaskViewDataFactory
             ? null
             : $this->rewardCalculator->calculate($task->important, $task->scheduled_date, $today);
         $completedSubtasks = $task->subtasks->whereNotNull('completed_at')->count();
-        $completionLocked = $completed && ($currentSeasonId === null || $task->reward_season_id !== $currentSeasonId);
+        $completionLocked = $completed && ($task->reward_season_id === null || $task->earned_sp === null);
 
         return [
             'id' => $task->id,

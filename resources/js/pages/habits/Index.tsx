@@ -1,9 +1,12 @@
+// Shows Habit calendars for a selected Season; depends on server permissions and the Season history selector to make older corrections reachable.
+
 import { Head, Link } from '@inertiajs/react';
 import { Archive, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 
 import { Button, Surface } from '../../components/ui';
+import { SeasonHistorySelect } from '../../features/seasons/SeasonHistorySelect';
 import { CalendarLabelSetting } from '../../features/habits/CalendarLabelSetting';
 import { HabitCard } from '../../features/habits/HabitCard';
 import { HabitFormSheet } from '../../features/habits/HabitFormSheet';
@@ -13,6 +16,8 @@ import type { HabitCalendarLabels, HabitDayData, HabitViewData } from '../../fea
 
 interface HabitsPageProps {
     today: string;
+    currentSeason: { id: number; endDate: string };
+    seasons: { id: number; number: number }[];
     calendarLabels: HabitCalendarLabels;
     habits: HabitViewData[];
     intermission: boolean;
@@ -87,6 +92,8 @@ export default function HabitsIndex(props: HabitsPageProps) {
                     </div>
                 </header>
 
+                <SeasonHistorySelect route="/habits" seasons={props.seasons} selectedSeasonId={props.currentSeason.id} />
+
                 {props.intermission && (
                     <p className="mb-5 rounded-2xl border border-warning/35 bg-warning/10 px-4 py-3 text-sm leading-6 text-warning">
                         Intermission: your streak is preserved and no Habit occurrences are created until the next Season starts.
@@ -108,9 +115,9 @@ export default function HabitsIndex(props: HabitsPageProps) {
                         {props.habits.map((habit) => (
                             <HabitCard
                                 calendarLabels={props.calendarLabels}
-                                calendarExpanded={expandedHabitIds.has(habit.id)}
+                                calendarExpanded={props.currentSeason.endDate < props.today || expandedHabitIds.has(habit.id)}
                                 habit={habit}
-                                key={habit.id}
+                                key={`${props.currentSeason.id}-${habit.id}`}
                                 onEdit={() => setEditingHabitId(habit.id)}
                                 onExpansionChange={(expanded) => setHabitCalendarExpanded(habit.id, expanded)}
                                 onRequestSkip={(day) => setSkipSelection({ habit, day })}

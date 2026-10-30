@@ -1,5 +1,7 @@
 <?php
 
+// Checks Objective ownership and lifecycle permissions from Season view data while retaining current-Season setup limits.
+
 namespace Tests\Feature\Objectives;
 
 use Carbon\CarbonImmutable;
@@ -30,7 +32,7 @@ class ObjectiveSeasonAndAuthorizationTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('seasons.0.objectiveCount', 1)
                 ->where('seasons.1.objectiveCount', 0)
-                ->where('seasons.0.objectiveCompletionMutable', false)
+                ->where('seasons.0.objectiveCompletionMutable', true)
                 ->where('seasons.1.objectiveSetupOpen', true));
     }
 

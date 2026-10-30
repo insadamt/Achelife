@@ -1,3 +1,5 @@
+// Displays Season progress from lifecycle view data; distinguishes completed dates from editable historical Objectives.
+
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
@@ -31,7 +33,7 @@ export function SeasonCommandCenter({ season, onReturnToCurrent }: { season: Sea
     const rankAccent = season.rank ? rankAccents[season.rank.tier] : 'var(--module-accent)';
     const heroStyle = { '--rank-accent': rankAccent } as CSSProperties;
     const setupValue = completedSeason
-        ? 'Archived'
+        ? 'Editable'
         : season.objectiveSetupOpen
           ? season.objectiveSetupDaysRemaining === 0
               ? 'Final day'

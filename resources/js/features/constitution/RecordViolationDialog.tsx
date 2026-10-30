@@ -1,3 +1,5 @@
+// Records violations within the displayed Season; depends on date bounds and penalty projections so historical previews match saved outcomes.
+
 import { useForm } from '@inertiajs/react';
 import { CircleAlert, Hash, RefreshCw, TrendingDown } from 'lucide-react';
 import type { FormEvent, ReactNode } from 'react';
@@ -21,7 +23,7 @@ export function RecordViolationDialog({
     today: string;
     onClose: () => void;
 }) {
-    const form = useForm<ViolationFormPayload>({ date: today });
+    const form = useForm<ViolationFormPayload>({ date: today < season.endDate ? today : season.endDate });
     const projection = projectRecordedViolation(law.basePenalty, form.data.date, law.violations);
     const earliestDate = law.createdOn > season.startDate ? law.createdOn : season.startDate;
     const styles = severityStyles[law.severity];
@@ -50,7 +52,7 @@ export function RecordViolationDialog({
                 <Field
                     error={form.errors.date}
                     label="Date"
-                    max={today}
+                    max={today < season.endDate ? today : season.endDate}
                     min={earliestDate}
                     onChange={(event) => form.setData('date', event.target.value)}
                     required

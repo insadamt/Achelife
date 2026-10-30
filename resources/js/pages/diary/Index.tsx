@@ -1,3 +1,5 @@
+// Coordinates Diary editing and navigation using autosave results and Season dates; refreshes downstream history after historical corrections.
+
 import { Head, router } from '@inertiajs/react';
 import { CalendarDays, ChevronLeft, ChevronRight, Search, Settings2, UsersRound } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
@@ -56,7 +58,12 @@ function DiaryWorkspace(props: DiaryPageProps) {
     const handleSaved = useCallback((result: DiarySaveResult) => {
         const gainedPoints = result.earnedSp - lastEarnedSpRef.current;
         lastEarnedSpRef.current = result.earnedSp;
-        if (gainedPoints > 0) announceGain({ points: gainedPoints, seasonPoints: result.seasonPoints, earnedOn: result.date });
+        const editedCurrentSeason = !props.intermission && result.date >= props.currentSeason.startDate && result.date <= props.currentSeason.endDate;
+        if (gainedPoints > 0 && editedCurrentSeason) announceGain({ points: gainedPoints, seasonPoints: result.seasonPoints, earnedOn: result.date });
+
+        // Historical writing can alter later streak rewards, so refresh their calendar and shared progress.
+
+        if (!editedCurrentSeason) router.reload({ only: ['progressPanel', 'dateRail', 'calendar'] });
         setDay((current) => ({
             ...current,
             earnedSp: result.earnedSp,
@@ -70,7 +77,7 @@ function DiaryWorkspace(props: DiaryPageProps) {
             multiplier: result.multiplier,
             updatedAt: new Date().toISOString(),
         }));
-    }, [announceGain]);
+    }, [announceGain, props.currentSeason.startDate, props.currentSeason.endDate, props.intermission]);
 
     const handleSaveStateChange = useCallback((state: DiarySaveState) => setSaveState(state), []);
 
@@ -107,7 +114,7 @@ function DiaryWorkspace(props: DiaryPageProps) {
 
             {props.intermission && (
                 <p className="mb-5 rounded-2xl border border-warning/35 bg-warning/10 px-4 py-3 text-sm leading-6 text-warning">
-                    Intermission: historical entries remain readable. New writing and Diary progression resume with your next Season.
+                    Intermission: you can correct entries in past Seasons. Dates outside a Season remain unavailable.
                 </p>
             )}
 

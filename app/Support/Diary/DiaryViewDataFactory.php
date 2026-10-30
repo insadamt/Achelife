@@ -1,5 +1,7 @@
 <?php
 
+// Builds Diary calendar and editor data from persisted Seasons so valid historical dates remain editable and gaps stay unavailable.
+
 namespace App\Support\Diary;
 
 use App\Models\DiaryEntry;
@@ -56,8 +58,7 @@ class DiaryViewDataFactory
         $unavailable = $date->isAfter($today)
             || $date->isBefore($user->calendar_started_on)
             || ! $belongsToSeason;
-        $seasonIsActive = $today->betweenIncluded($currentSeason->start_date, $currentSeason->end_date);
-        $editable = $seasonIsActive && ! $unavailable && $date->betweenIncluded($currentSeason->start_date, $currentSeason->end_date);
+        $editable = ! $unavailable;
         $state = $unavailable ? 'unavailable' : ($entry?->is_completed ? 'completed' : ($date->isSameDay($today) ? 'pending' : 'missed'));
         $language = $entry?->language_code ? $this->languageCatalog->get($entry->language_code) : null;
 

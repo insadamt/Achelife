@@ -1,14 +1,15 @@
 <?php
 
+// Persists revision-guarded Diary corrections and rewards atomically; depends on dated Seasons, content validation, and downstream streak replay.
+
 namespace App\Actions\Diary;
 
-use App\Actions\Seasons\SynchronizeUserSeasons;
 use App\Models\DiaryEntry;
 use App\Models\DiarySetting;
-use App\Models\Season;
 use App\Models\User;
 use App\Services\Calendar\UserCalendar;
 use App\Services\Diary\DiaryContentNormalizer;
+use App\Services\Seasons\ResolveEditableSeason;
 use App\Support\Diary\DiaryLanguageCatalog;
 use App\Support\Diary\DiaryMoodCatalog;
 use Carbon\CarbonImmutable;
@@ -18,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 class AutosaveDiaryEntry
 {
     public function __construct(
-        private readonly SynchronizeUserSeasons $synchronizeSeasons,
+        private readonly ResolveEditableSeason $resolveEditableSeason,
         private readonly DiaryContentNormalizer $contentNormalizer,
         private readonly DiaryLanguageCatalog $languageCatalog,
         private readonly DiaryMoodCatalog $moodCatalog,
@@ -30,14 +31,13 @@ class AutosaveDiaryEntry
     public function execute(User $user, CarbonImmutable $date, array $data, ?CarbonImmutable $today = null): DiaryEntry
     {
         $calendarToday = ($today ?? $this->userCalendar->today($user))->startOfDay();
-        $currentSeason = $this->synchronizeSeasons->execute($user, $calendarToday);
-        $season = $this->editableSeason($user, $date, $calendarToday, $currentSeason);
+        $season = $this->resolveEditableSeason->execute($user, $date, $calendarToday, 'date');
         $normalized = $this->contentNormalizer->normalize($user, $data['content']);
         $languageCode = $data['language_code'] ?? null;
         $language = $languageCode === null ? null : $this->languageCatalog->get($languageCode);
         $this->moodCatalog->assertPair($data['mood_group'] ?? null, $data['mood'] ?? null);
 
-        $entry = DB::transaction(function () use ($user, $season, $date, $data, $normalized, $languageCode, $language): DiaryEntry {
+        $entry = DB::transaction(function () use ($user, $season, $date, $data, $normalized, $languageCode, $language, $calendarToday): DiaryEntry {
             $entry = DiaryEntry::query()
                 ->where('user_id', $user->id)
                 ->whereDate('entry_date', $date)
@@ -74,26 +74,12 @@ class AutosaveDiaryEntry
 
             $entry->mentions()->delete();
             $entry->mentions()->createMany($normalized->mentions);
+            $this->recalculateProgression->execute($user, $season, $calendarToday);
 
             return $entry;
         }, 3);
 
-        $this->recalculateProgression->execute($user, $currentSeason, $calendarToday);
-
         return $entry->refresh()->load('mentions.person');
-    }
-
-    private function editableSeason(User $user, CarbonImmutable $date, CarbonImmutable $today, Season $currentSeason): Season
-    {
-        if ($date->isAfter($today) || $date->isBefore($user->calendar_started_on)) {
-            throw ValidationException::withMessages(['date' => 'This Diary date is unavailable.']);
-        }
-
-        if (! $date->betweenIncluded($currentSeason->start_date, $currentSeason->end_date)) {
-            throw ValidationException::withMessages(['date' => 'Completed Season Diary history is permanently read-only.']);
-        }
-
-        return $currentSeason;
     }
 
     private function assertLanguageSelectable(User $user, ?string $languageCode, ?DiaryEntry $entry): void

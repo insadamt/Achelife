@@ -1,3 +1,5 @@
+// Displays Objective actions using lifecycle permissions so completed Seasons support corrections and updated rewards.
+
 import { router } from '@inertiajs/react';
 import { LockKeyhole, Plus, Sparkles, Target } from 'lucide-react';
 import { useState } from 'react';
@@ -22,7 +24,7 @@ export function ObjectiveBoard({
     const deletingObjective = season.objectives.find((objective) => objective.id === deletingObjectiveId) ?? null;
     const mayAdd = season.objectiveSetupOpen && season.objectiveCount < 3;
     const setupMessage = season.state === 'completed'
-        ? 'This Season is complete. Objectives are now read only.'
+        ? 'You can correct these Objectives. Season SP and rank update with your changes.'
         : season.objectiveSetupOpen
           ? season.objectiveSetupDaysRemaining === 0
               ? 'You can change your Objective set until tonight.'

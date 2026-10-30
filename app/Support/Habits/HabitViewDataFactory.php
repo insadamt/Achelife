@@ -1,5 +1,7 @@
 <?php
 
+// Builds Habit calendar permissions using persisted Seasons and effective definitions so past eligible outcomes can be corrected.
+
 namespace App\Support\Habits;
 
 use App\Enums\HabitOccurrenceKind;
@@ -97,8 +99,7 @@ class HabitViewDataFactory
         $definition = $beforeHabit || $season === null ? null : $this->definitionResolver->fromLoadedVersions($habit->definitionVersions, $date);
         $required = $definition !== null && $this->schedule->isRequired($definition, $date);
         $flexibleAvailable = $definition !== null && $this->schedule->isFlexibleExtraAvailable($definition, $date);
-        $seasonIsActive = $season !== null && $today->betweenIncluded($season->start_date, $season->end_date);
-        $available = $seasonIsActive && ! $beforeHabit && ! $future && ($required || $flexibleAvailable);
+        $available = $season !== null && ! $beforeHabit && ! $future && ($required || $flexibleAvailable);
 
         return [
             'date' => $date->toDateString(),

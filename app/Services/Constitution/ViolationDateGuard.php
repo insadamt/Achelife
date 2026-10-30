@@ -1,18 +1,20 @@
 <?php
 
+// Validates violation ownership, lifecycle, and calendar bounds; uses dated Seasons to allow historical corrections without gap entries.
+
 namespace App\Services\Constitution;
 
-use App\Actions\Seasons\SynchronizeUserSeasons;
 use App\Models\Law;
 use App\Models\Season;
 use App\Models\User;
+use App\Services\Seasons\ResolveEditableSeason;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 
 class ViolationDateGuard
 {
-    public function __construct(private readonly SynchronizeUserSeasons $synchronizeUserSeasons) {}
+    public function __construct(private readonly ResolveEditableSeason $resolveEditableSeason) {}
 
     public function forNewViolation(User $user, Law $law, CarbonImmutable $date, CarbonImmutable $today): Season
     {
@@ -38,20 +40,16 @@ class ViolationDateGuard
 
     private function validateDate(User $user, Law $law, CarbonImmutable $date, CarbonImmutable $today): Season
     {
-        $currentSeason = $this->synchronizeUserSeasons->execute($user, $today);
+        $season = $this->resolveEditableSeason->execute($user, $date, $today, 'date');
 
         if ($date->isAfter($today)) {
             throw ValidationException::withMessages(['date' => 'A violation cannot be recorded in the future.']);
-        }
-
-        if ($date->isBefore($currentSeason->start_date) || $date->isAfter($currentSeason->end_date)) {
-            throw ValidationException::withMessages(['date' => 'Violations can only be recorded in the current Season.']);
         }
 
         if ($date->isBefore($law->created_on)) {
             throw ValidationException::withMessages(['date' => 'A violation cannot predate the Law.']);
         }
 
-        return $currentSeason;
+        return $season;
     }
 }

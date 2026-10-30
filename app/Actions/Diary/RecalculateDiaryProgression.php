@@ -1,5 +1,7 @@
 <?php
 
+// Replays Diary days across affected and later Seasons; depends on persisted date boundaries and reward rules to preserve gap handling and exact SP deltas.
+
 namespace App\Actions\Diary;
 
 use App\Models\DiaryEntry;
@@ -13,53 +15,68 @@ class RecalculateDiaryProgression
 {
     public function __construct(private readonly DiaryRewardCalculator $rewardCalculator) {}
 
-    public function execute(User $user, Season $currentSeason, CarbonImmutable $today): void
+    public function execute(User $user, Season $fromSeason, CarbonImmutable $today): void
     {
-        DB::transaction(function () use ($user, $currentSeason, $today): void {
-            $lockedSeason = Season::query()->lockForUpdate()->findOrFail($currentSeason->id);
-            $entries = DiaryEntry::query()
-                ->where('user_id', $user->id)
-                ->where('season_id', $lockedSeason->id)
-                ->orderBy('entry_date')
+        DB::transaction(function () use ($user, $fromSeason, $today): void {
+            $seasons = $user->seasons()
+                ->where('season_number', '>=', $fromSeason->season_number)
+                ->whereDate('start_date', '<=', $today)
+                ->orderBy('season_number')
                 ->lockForUpdate()
-                ->get()
-                ->keyBy(fn (DiaryEntry $entry): string => $entry->entry_date->toDateString());
-            $previousReward = $entries->sum('earned_sp');
-            $streak = $this->baselineStreak($user, $lockedSeason);
-            $recalculatedReward = 0;
-            $replayThrough = $today->min($lockedSeason->end_date);
+                ->get();
 
-            for ($date = $lockedSeason->start_date; $date->lessThanOrEqualTo($replayThrough); $date = $date->addDay()) {
-                $entry = $entries->get($date->toDateString());
+            // Later streak multipliers depend on the corrected Season's final writing day.
 
-                if ($entry?->is_completed) {
-                    $streak++;
-                    $reward = $this->rewardCalculator->calculate($streak);
-                    $entry->fill([
-                        'streak_after' => $streak,
-                        'reward_multiplier' => $reward['multiplier'],
-                        'earned_sp' => $reward['points'],
-                    ]);
-                    $recalculatedReward += $reward['points'];
-                } elseif ($date->isBefore($today)) {
-                    $streak = 0;
-                    $entry?->fill(['streak_after' => 0, 'reward_multiplier' => 0, 'earned_sp' => 0]);
-                } else {
-                    $entry?->fill(['streak_after' => $streak, 'reward_multiplier' => 0, 'earned_sp' => 0]);
-                }
-
-                if ($entry?->isDirty()) {
-                    $entry->save();
-                }
-            }
-
-            $delta = $recalculatedReward - $previousReward;
-            $newSeasonPoints = $lockedSeason->season_points + $delta;
-
-            if ($delta !== 0) {
-                $lockedSeason->update(['season_points' => $newSeasonPoints]);
+            foreach ($seasons as $season) {
+                $this->replaySeason($user, $season, $today);
             }
         }, 3);
+    }
+
+    private function replaySeason(User $user, Season $lockedSeason, CarbonImmutable $today): void
+    {
+        $entries = DiaryEntry::query()
+            ->where('user_id', $user->id)
+            ->where('season_id', $lockedSeason->id)
+            ->orderBy('entry_date')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy(fn (DiaryEntry $entry): string => $entry->entry_date->toDateString());
+        $previousReward = $entries->sum('earned_sp');
+        $streak = $this->baselineStreak($user, $lockedSeason);
+        $recalculatedReward = 0;
+        $replayThrough = $today->min($lockedSeason->end_date);
+
+        for ($date = $lockedSeason->start_date; $date->lessThanOrEqualTo($replayThrough); $date = $date->addDay()) {
+            $entry = $entries->get($date->toDateString());
+
+            if ($entry?->is_completed) {
+                $streak++;
+                $reward = $this->rewardCalculator->calculate($streak);
+                $entry->fill([
+                    'streak_after' => $streak,
+                    'reward_multiplier' => $reward['multiplier'],
+                    'earned_sp' => $reward['points'],
+                ]);
+                $recalculatedReward += $reward['points'];
+            } elseif ($date->isBefore($today)) {
+                $streak = 0;
+                $entry?->fill(['streak_after' => 0, 'reward_multiplier' => 0, 'earned_sp' => 0]);
+            } else {
+                $entry?->fill(['streak_after' => $streak, 'reward_multiplier' => 0, 'earned_sp' => 0]);
+            }
+
+            if ($entry?->isDirty()) {
+                $entry->save();
+            }
+        }
+
+        $delta = $recalculatedReward - $previousReward;
+        $newSeasonPoints = $lockedSeason->season_points + $delta;
+
+        if ($delta !== 0) {
+            $lockedSeason->update(['season_points' => $newSeasonPoints]);
+        }
     }
 
     private function baselineStreak(User $user, Season $season): int

@@ -1,8 +1,10 @@
 <?php
 
+// Reopens completed Tasks and reverses their exact original reward; depends on the Season cycle and stored completion snapshots.
+
 namespace App\Actions\Tasks;
 
-use App\Actions\Seasons\SynchronizeUserSeasons;
+use App\Actions\Seasons\ResolveUserSeasonCycle;
 use App\Models\Season;
 use App\Models\Task;
 use App\Models\User;
@@ -15,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 class MarkTaskIncomplete
 {
     public function __construct(
-        private readonly SynchronizeUserSeasons $synchronizeUserSeasons,
+        private readonly ResolveUserSeasonCycle $resolveSeasonCycle,
         private readonly UserCalendar $userCalendar,
     ) {}
 
@@ -28,15 +30,11 @@ class MarkTaskIncomplete
         $calendarDate = ($today ?? $this->userCalendar->today($user))->startOfDay();
 
         return DB::transaction(function () use ($user, $task, $calendarDate): Task {
-            $currentSeason = $this->synchronizeUserSeasons->execute($user, $calendarDate);
+            $this->resolveSeasonCycle->execute($user, $calendarDate);
             $lockedTask = Task::query()->lockForUpdate()->findOrFail($task->id);
 
             if ($lockedTask->completed_at === null || $lockedTask->reward_season_id === null || $lockedTask->earned_sp === null) {
                 throw ValidationException::withMessages(['task' => 'This Task is not completed.']);
-            }
-
-            if ($lockedTask->reward_season_id !== $currentSeason->id) {
-                throw ValidationException::withMessages(['task' => 'This completion is locked because its Season has ended.']);
             }
 
             $rewardSeason = Season::query()->lockForUpdate()->findOrFail($lockedTask->reward_season_id);

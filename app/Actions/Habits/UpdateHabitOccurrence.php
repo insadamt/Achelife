@@ -1,8 +1,9 @@
 <?php
 
+// Applies Habit outcome corrections to their dated Season; depends on effective definitions, synchronization, and chronological reward replay.
+
 namespace App\Actions\Habits;
 
-use App\Actions\Seasons\SynchronizeUserSeasons;
 use App\Enums\HabitOccurrenceKind;
 use App\Enums\HabitOccurrenceState;
 use App\Enums\HabitType;
@@ -14,6 +15,7 @@ use App\Models\User;
 use App\Services\Calendar\UserCalendar;
 use App\Services\Habits\HabitDefinitionResolver;
 use App\Services\Habits\HabitSchedule;
+use App\Services\Seasons\ResolveEditableSeason;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +24,7 @@ use Illuminate\Validation\ValidationException;
 class UpdateHabitOccurrence
 {
     public function __construct(
-        private readonly SynchronizeUserSeasons $synchronizeUserSeasons,
+        private readonly ResolveEditableSeason $resolveEditableSeason,
         private readonly SynchronizeHabitOccurrences $synchronizeOccurrences,
         private readonly HabitDefinitionResolver $definitionResolver,
         private readonly HabitSchedule $schedule,
@@ -118,15 +120,12 @@ class UpdateHabitOccurrence
         }
 
         $calendarDate = ($today ?? $this->userCalendar->today($user))->startOfDay();
-        $currentSeason = $this->synchronizeOccurrences->execute($user, $calendarDate);
+        $this->synchronizeOccurrences->execute($user, $calendarDate);
+        $season = $this->resolveEditableSeason->execute($user, $date, $calendarDate, 'occurrence');
 
-        if ($currentSeason === null) {
-            throw ValidationException::withMessages(['occurrence' => 'Habit progress is paused until your next Season starts.']);
-        }
-
-        DB::transaction(function () use ($habit, $date, $calendarDate, $currentSeason, $change, $requiredType): void {
+        DB::transaction(function () use ($habit, $date, $calendarDate, $season, $change, $requiredType): void {
             $lockedHabit = Habit::query()->lockForUpdate()->findOrFail($habit->id);
-            $this->assertEditableDate($lockedHabit, $date, $calendarDate, $currentSeason);
+            $this->assertEditableDate($lockedHabit, $date, $calendarDate);
 
             if ($requiredType !== null && $lockedHabit->type !== $requiredType) {
                 throw ValidationException::withMessages(['occurrence' => "This action requires a {$requiredType->value} Habit."]);
@@ -140,11 +139,11 @@ class UpdateHabitOccurrence
                 ->first();
 
             if ($occurrence === null) {
-                $occurrence = $this->createEligibleOccurrence($lockedHabit, $definition, $currentSeason, $date);
+                $occurrence = $this->createEligibleOccurrence($lockedHabit, $definition, $season, $date);
             }
 
             $removeAfterRecalculation = $change($occurrence, $calendarDate);
-            $this->recalculateProgression->execute($lockedHabit, $currentSeason);
+            $this->recalculateProgression->execute($lockedHabit, $season);
 
             if ($removeAfterRecalculation) {
                 $occurrence->delete();
@@ -152,14 +151,14 @@ class UpdateHabitOccurrence
         }, 3);
     }
 
-    private function assertEditableDate(Habit $habit, CarbonImmutable $date, CarbonImmutable $today, Season $season): void
+    private function assertEditableDate(Habit $habit, CarbonImmutable $date, CarbonImmutable $today): void
     {
         if ($date->isAfter($today)) {
             throw ValidationException::withMessages(['occurrence' => 'Future Habit dates cannot be edited.']);
         }
 
-        if (! $date->betweenIncluded($season->start_date, $season->end_date)) {
-            throw ValidationException::withMessages(['occurrence' => 'This Habit occurrence is locked because its Season has ended.']);
+        if ($habit->archived_at !== null || $habit->inactive_on !== null) {
+            throw ValidationException::withMessages(['occurrence' => 'Archived Habits cannot be edited.']);
         }
 
         if ($date->isBefore($habit->starts_on)) {

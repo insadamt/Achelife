@@ -1,5 +1,7 @@
 <?php
 
+// Verifies original-Season penalty corrections using stored severity snapshots while retaining future and Law creation boundaries.
+
 namespace Tests\Feature\Constitution;
 
 use App\Actions\Constitution\CorrectViolationDate;
@@ -162,23 +164,27 @@ class ViolationProgressionTest extends TestCase
         $this->assertSame($law->id, $seasonTwoViolation->law_id);
     }
 
-    public function test_completed_season_violations_are_locked_and_dates_are_bounded(): void
+    public function test_completed_season_violations_can_be_corrected_within_date_bounds(): void
     {
         $user = $this->constitutionUserCreatedOn('2026-01-01');
         $law = $this->createLaw($user, createdOn: '2026-01-01');
         $oldViolation = $this->recordViolation($user, $law, '2026-01-30', '2026-01-30');
+        $corrected = app(CorrectViolationDate::class)->execute($user, $oldViolation, CarbonImmutable::parse('2026-01-29'), CarbonImmutable::parse('2026-01-31'));
+        $this->assertSame('2026-01-29', $corrected->violation_date->toDateString());
+        $added = $this->recordViolation($user, $law, '2026-01-30', '2026-01-31');
+        $this->assertSame(2, $added->sequence_number);
+        app(DeleteViolation::class)->execute($user, $added, CarbonImmutable::parse('2026-01-31'));
+        $this->assertSame($oldViolation->penalty_sp, $oldViolation->season->refresh()->season_points);
 
         foreach (
             [
                 fn () => app(CorrectViolationDate::class)->execute($user, $oldViolation, CarbonImmutable::parse('2026-01-31'), CarbonImmutable::parse('2026-01-31')),
-                fn () => app(DeleteViolation::class)->execute($user, $oldViolation, CarbonImmutable::parse('2026-01-31')),
-                fn () => $this->recordViolation($user, $law, '2026-01-30', '2026-01-31'),
                 fn () => $this->recordViolation($user, $law, '2026-02-01', '2026-01-31'),
             ] as $invalidChange
         ) {
             try {
                 $invalidChange();
-                $this->fail('Completed, prior-Season, and future violation changes must be rejected.');
+                $this->fail('Cross-Season corrections and future violation dates must be rejected.');
             } catch (ValidationException) {
                 $this->addToAssertionCount(1);
             }

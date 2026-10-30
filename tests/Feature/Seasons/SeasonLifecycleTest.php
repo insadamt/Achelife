@@ -1,5 +1,7 @@
 <?php
 
+// Checks Season synchronization and refreshed finalized ranks using persisted Season boundaries and current reward totals.
+
 namespace Tests\Feature\Seasons;
 
 use App\Actions\Seasons\SynchronizeUserSeasons;
@@ -78,7 +80,7 @@ class SeasonLifecycleTest extends TestCase
         $this->assertDatabaseCount('seasons', 4);
     }
 
-    public function test_ended_season_rank_is_snapshotted_once_and_the_new_season_resets_to_bronze_one(): void
+    public function test_ended_season_rank_tracks_corrections_and_new_seasons_reset_to_bronze_one(): void
     {
         CarbonImmutable::setTestNow('2026-01-30 12:00:00');
         $user = $this->userCreatedOn('2026-01-01');
@@ -95,10 +97,10 @@ class SeasonLifecycleTest extends TestCase
 
         $firstSeason->update(['season_points' => 0]);
         $this->synchronizeUserSeasons->execute($user, CarbonImmutable::today());
-        $this->assertSame('master_i', $firstSeason->refresh()->rank);
+        $this->assertSame('bronze_i', $firstSeason->refresh()->rank);
 
         $this->actingAs($user)->get('/seasons')->assertInertia(fn (Assert $page) => $page
-            ->where('seasons.0.rank.key', 'master_i')
+            ->where('seasons.0.rank.key', 'bronze_i')
             ->where('seasons.0.rank.nextRank', null)
             ->where('seasons.1.rank.key', 'bronze_i')
             ->where('seasons.1.rank.progressCurrent', 0));

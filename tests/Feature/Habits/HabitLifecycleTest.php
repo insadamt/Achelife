@@ -1,5 +1,7 @@
 <?php
 
+// Covers historical Habit corrections and lifecycle boundaries using existing occurrence snapshots and mutation actions.
+
 namespace Tests\Feature\Habits;
 
 use App\Actions\Constitution\CreateLaw;
@@ -25,7 +27,7 @@ class HabitLifecycleTest extends TestCase
 {
     use CreatesHabits, RefreshDatabase;
 
-    public function test_all_completed_season_occurrence_states_and_values_are_locked(): void
+    public function test_completed_season_occurrence_states_and_values_can_be_corrected(): void
     {
         $user = $this->userCreatedOn('2026-01-01');
         $booleanHabit = $this->createHabit($user, '2026-01-27');
@@ -49,15 +51,16 @@ class HabitLifecycleTest extends TestCase
                 fn () => $updates->clear($user, $booleanHabit, CarbonImmutable::parse('2026-01-28'), CarbonImmutable::parse('2026-01-31')),
                 fn () => $updates->toggleBoolean($user, $booleanHabit, CarbonImmutable::parse('2026-01-29'), CarbonImmutable::parse('2026-01-31')),
                 fn () => $updates->saveNumericValue($user, $numericHabit, CarbonImmutable::parse('2026-01-27'), '20', CarbonImmutable::parse('2026-01-31')),
-            ] as $lockedChange
+            ] as $historicalChange
         ) {
-            try {
-                $lockedChange();
-                $this->fail('Completed Season Habit history must be immutable.');
-            } catch (ValidationException $exception) {
-                $this->assertArrayHasKey('occurrence', $exception->errors());
-            }
+            $historicalChange();
         }
+
+        $this->assertSame(HabitOccurrenceState::Missed, $booleanHabit->occurrences()->whereDate('occurrence_date', '2026-01-27')->sole()->state);
+        $this->assertSame(HabitOccurrenceState::Missed, $booleanHabit->occurrences()->whereDate('occurrence_date', '2026-01-28')->sole()->state);
+        $this->assertSame(HabitOccurrenceState::Completed, $booleanHabit->occurrences()->whereDate('occurrence_date', '2026-01-29')->sole()->state);
+        $this->assertSame(HabitOccurrenceState::Completed, $numericHabit->occurrences()->whereDate('occurrence_date', '2026-01-27')->sole()->state);
+        $this->assertSame(8, $user->seasons()->where('season_number', 1)->sole()->season_points);
     }
 
     public function test_definition_changes_start_tomorrow_while_name_and_unit_are_global(): void

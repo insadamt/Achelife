@@ -1,5 +1,7 @@
 <?php
 
+// Defines Season and Objective edit windows; depends on Season dates and permits corrections after closeout.
+
 namespace App\Services\Seasons;
 
 use App\Models\Season;
@@ -26,6 +28,10 @@ class SeasonLifecycle
 
     public function objectiveSetupIsOpen(Season $season, CarbonImmutable $today): bool
     {
+        if ($today->isAfter($season->end_date)) {
+            return true;
+        }
+
         $day = $this->day($season, $today);
 
         return $day !== null && $day <= self::OBJECTIVE_SETUP_DAYS;
@@ -42,9 +48,9 @@ class SeasonLifecycle
 
     public function ensureObjectiveCompletionIsMutable(Season $season, CarbonImmutable $today): void
     {
-        if (! $this->isActive($season, $today)) {
+        if ($today->isBefore($season->start_date)) {
             throw ValidationException::withMessages([
-                'objective' => 'Objective completion is locked when the Season ends.',
+                'objective' => 'Future Season Objectives cannot be completed.',
             ]);
         }
     }

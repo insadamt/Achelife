@@ -1,5 +1,7 @@
 <?php
 
+// Builds Season UI data from lifecycle and reward services so historical Objective corrections remain accessible.
+
 namespace App\Support\Seasons;
 
 use App\Actions\Seasons\SynchronizeUserSeasons;
@@ -60,8 +62,8 @@ class SeasonViewDataFactory
             'objectiveRewardPerObjective' => $rewardPerObjective,
             'objectiveRewardMaximum' => $objectiveCount === 0 ? 0 : 300,
             'objectiveSetupOpen' => $setupIsOpen,
-            'objectiveSetupDaysRemaining' => $setupIsOpen ? max(0, SeasonLifecycle::OBJECTIVE_SETUP_DAYS - (int) $day) : 0,
-            'objectiveCompletionMutable' => $isCurrent,
+            'objectiveSetupDaysRemaining' => $setupIsOpen && $isCurrent ? max(0, SeasonLifecycle::OBJECTIVE_SETUP_DAYS - (int) $day) : 0,
+            'objectiveCompletionMutable' => ! $today->isBefore($season->start_date),
         ];
     }
 

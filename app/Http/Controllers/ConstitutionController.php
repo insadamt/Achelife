@@ -1,5 +1,7 @@
 <?php
 
+// Serves module data for a user-owned selected Season; depends on Season synchronization and view factories to expose historical corrections.
+
 namespace App\Http\Controllers;
 
 use App\Actions\Seasons\ResolveUserSeasonCycle;
@@ -20,12 +22,16 @@ class ConstitutionController extends Controller
     ): Response {
         $today = $calendar->today($request->user());
         $cycle = $resolveUserSeasonCycle->execute($request->user(), $today);
-        $currentSeason = $cycle->activeSeason ?? $cycle->latestSeason;
+        $displaySeason = $cycle->activeSeason ?? $cycle->latestSeason;
+        $seasons = $request->user()->seasons()->orderByDesc('season_number')->get();
+        if ($request->filled('season')) {
+            $displaySeason = $seasons->firstWhere('id', $request->integer('season')) ?? abort(404);
+        }
         $laws = $request->user()->laws()
             ->whereNull('archived_at')
             ->withCount('violations')
             ->with(['violations' => fn ($query) => $query
-                ->where('season_id', $currentSeason->id)
+                ->where('season_id', $displaySeason->id)
                 ->orderBy('violation_date')
                 ->orderBy('created_at')
                 ->orderBy('id')])
@@ -33,23 +39,24 @@ class ConstitutionController extends Controller
             ->orderBy('id')
             ->get()
             ->map(fn (Law $law) => $viewDataFactory->makeActiveLaw($law));
-        $currentSeasonViolations = $request->user()->violations()
-            ->where('season_id', $currentSeason->id)
+        $seasonViolations = $request->user()->violations()
+            ->where('season_id', $displaySeason->id)
             ->get(['penalty_sp']);
 
         return Inertia::render('constitution/Index', [
             'today' => $today->toDateString(),
             'currentSeason' => [
-                'id' => $currentSeason->id,
-                'number' => $currentSeason->season_number,
-                'startDate' => $currentSeason->start_date->toDateString(),
-                'endDate' => $currentSeason->end_date->toDateString(),
-                'seasonPoints' => $currentSeason->season_points,
+                'id' => $displaySeason->id,
+                'number' => $displaySeason->season_number,
+                'startDate' => $displaySeason->start_date->toDateString(),
+                'endDate' => $displaySeason->end_date->toDateString(),
+                'seasonPoints' => $displaySeason->season_points,
             ],
             'summary' => [
-                'violationCount' => $currentSeasonViolations->count(),
-                'spLost' => abs($currentSeasonViolations->sum('penalty_sp')),
+                'violationCount' => $seasonViolations->count(),
+                'spLost' => abs($seasonViolations->sum('penalty_sp')),
             ],
+            'seasons' => $seasons->map(fn ($season) => ['id' => $season->id, 'number' => $season->season_number]),
             'laws' => $laws,
             'intermission' => $cycle->activeSeason === null,
         ]);

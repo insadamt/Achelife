@@ -1,3 +1,5 @@
+This guide explains everyday Achelife workflows, using the module behavior and settings documented in `docs/`.
+
 [Documentation](README.md)
 
 # User guide
@@ -22,7 +24,9 @@ Use the **Overview / Stats** toggle in the Season selector to switch between the
 
 **Automatic rollover** starts the next Season the following day. **Manual rollover** waits until you start it. You can also request a one-time hold after the current Season.
 
-During an intermission, seasonal progression pauses. Money and historical records remain available.
+During an intermission, new seasonal activity pauses. You can still correct records belonging to past Seasons; intermission gap dates remain unavailable. Money remains available.
+
+Past Seasons support corrections to Objectives, Habit outcomes, Diary entries, and violations. Use the Season selector on Habits or Constitution, select an older Diary date, or select a completed Season for Objectives. Completed Tasks can be marked incomplete to reverse their original reward before editing. SP, finalized Rank, recaps, and later Habit/Diary streak rewards update from the corrected records. Objective setup in an active Season still closes after Day 7. See [historical Season editing](historical-season-editing.md) for details.
 
 ## Tasks
 

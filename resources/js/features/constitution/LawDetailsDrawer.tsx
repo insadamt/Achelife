@@ -1,3 +1,5 @@
+// Displays Law history and corrections for the selected Season; uses original-Season date bounds and penalty projections to preserve attribution.
+
 import { router, useForm } from '@inertiajs/react';
 import { Archive, CircleAlert, MoreHorizontal, Pencil, RefreshCw, Scale, Trash2, TrendingDown } from 'lucide-react';
 import { useState } from 'react';
@@ -44,7 +46,7 @@ function CorrectViolationDialog({
     return (
         <Dialog onClose={onClose} open title="Correct Date">
             <form className="space-y-5" onSubmit={submit}>
-                <Field error={form.errors.date} label="Date" max={today} min={earliestDate} onChange={(event) => form.setData('date', event.target.value)} required type="date" value={form.data.date} />
+                <Field error={form.errors.date} label="Date" max={today < season.endDate ? today : season.endDate} min={earliestDate} onChange={(event) => form.setData('date', event.target.value)} required type="date" value={form.data.date} />
                 <AdjustmentPreview value={seasonAdjustment} />
                 <Button disabled={form.processing} fullWidth type="submit">Save Date</Button>
             </form>

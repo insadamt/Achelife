@@ -1,5 +1,7 @@
 <?php
 
+// Checks Habit creation and calendar permissions with effective definitions, including editable dates across Season boundaries.
+
 namespace Tests\Feature\Habits;
 
 use App\Actions\Habits\UpdateHabitOccurrence;
@@ -215,7 +217,7 @@ class HabitCreationTest extends TestCase
             ->where('habits.0.recentDays.5.date', '2026-08-30')
             ->where('habits.0.recentDays.5.state', 'completed')
             ->where('habits.0.recentDays.5.seasonDay', 30)
-            ->where('habits.0.recentDays.5.clickable', false)
+            ->where('habits.0.recentDays.5.clickable', true)
             ->where('habits.0.recentDays.6.date', '2026-08-31')
             ->where('habits.0.recentDays.6.weekday', 1)
             ->where('habits.0.recentDays.6.today', true)
