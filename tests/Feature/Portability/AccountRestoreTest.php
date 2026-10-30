@@ -1,5 +1,7 @@
 <?php
 
+// Verifies transactional graph restore and compatibility using complete source records and versioned archive validation.
+
 namespace Tests\Feature\Portability;
 
 use App\Actions\Portability\RestoreAccountArchive;
@@ -156,7 +158,7 @@ class AccountRestoreTest extends TestCase
         $this->assertSame(1, $target->people()->count());
         $this->assertSame(1, $target->laws()->count());
         $this->assertSame(1, $target->violations()->count());
-        $this->assertSame(1, $target->objectives()->count());
+        $this->assertSame(3, $target->objectives()->count());
         $this->assertSame(2, $target->moneyAccounts()->count());
         $this->assertSame(2, $target->moneyTransactions()->count());
         $this->assertSame(1, $target->moneySubscriptions()->count());

@@ -1,5 +1,7 @@
 <?php
 
+// Stores Objective outcomes with an effective Season date and actual edit timestamp; depends on ownership and reward invariants.
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -14,6 +16,7 @@ use LogicException;
     'title',
     'creation_order',
     'completed_at',
+    'completed_on',
     'earned_sp',
 ])]
 class Objective extends Model
@@ -35,6 +38,10 @@ class Objective extends Model
 
             if ($season->user_id !== $objective->user_id) {
                 throw new LogicException('An Objective must share ownership with its Season.');
+            }
+
+            if ($objective->completed_on !== null && (! $hasCompletionTimestamp || ! $objective->completed_on->betweenIncluded($season->start_date, $season->end_date))) {
+                throw new LogicException('An Objective activity date must belong to its completed Season.');
             }
 
             if ($objective->creation_order < 1) {
@@ -69,6 +76,7 @@ class Objective extends Model
         return [
             'creation_order' => 'integer',
             'completed_at' => 'immutable_datetime',
+            'completed_on' => 'immutable_date',
             'earned_sp' => 'integer',
             'deleted_at' => 'immutable_datetime',
         ];

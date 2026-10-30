@@ -1,5 +1,7 @@
 <?php
 
+// Verifies progression using valid source contributions and transactional reconciliation, including retained module behavior.
+
 namespace Tests\Feature\Habits;
 
 use App\Actions\Habits\SynchronizeHabitOccurrences;
@@ -14,11 +16,13 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Tests\Concerns\CreatesHabits;
+use Tests\Concerns\SeedsProgressionContributions;
 use Tests\TestCase;
 
 class HabitProgressionTest extends TestCase
 {
     use CreatesHabits, RefreshDatabase;
+    use SeedsProgressionContributions;
 
     public function test_completion_skip_miss_and_non_scheduled_days_follow_streak_semantics(): void
     {
@@ -120,7 +124,7 @@ class HabitProgressionTest extends TestCase
         app(SynchronizeHabitOccurrences::class)->execute($user, CarbonImmutable::parse('2026-08-11'));
         $updates->toggleBoolean($user, $habit, CarbonImmutable::parse('2026-08-11'), CarbonImmutable::parse('2026-08-11'));
         $season = $user->seasons()->where('season_number', 1)->firstOrFail();
-        $season->increment('season_points', 16);
+        $this->seedProgressionContribution($user, $season, 16);
         $this->assertSame(56, $season->refresh()->season_points);
 
         $updates->toggleBoolean($user, $habit, CarbonImmutable::parse('2026-08-10'), CarbonImmutable::parse('2026-08-11'));

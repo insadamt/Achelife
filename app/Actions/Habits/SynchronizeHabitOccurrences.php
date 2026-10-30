@@ -1,5 +1,7 @@
 <?php
 
+// Resolves elapsed required Habit dates through persisted Season boundaries, including intermission closeout; depends on definitions and chronological replay.
+
 namespace App\Actions\Habits;
 
 use App\Actions\Seasons\ResolveUserSeasonCycle;
@@ -29,19 +31,18 @@ class SynchronizeHabitOccurrences
     public function execute(User $user, ?CarbonImmutable $today = null, ?CarbonImmutable $notBefore = null): ?Season
     {
         $calendarDate = ($today ?? $this->userCalendar->today($user))->startOfDay();
-        $currentSeason = $this->resolveUserSeasonCycle->execute($user, $calendarDate)->activeSeason;
+        $cycle = $this->resolveUserSeasonCycle->execute($user, $calendarDate);
+        $currentSeason = $cycle->activeSeason;
+        $synchronizeThrough = $currentSeason === null ? $cycle->latestSeason->end_date : $calendarDate;
 
-        if ($currentSeason === null) {
-            return null;
-        }
         $seasons = $user->seasons()->orderBy('start_date')->get();
         $habits = $user->habits()->whereNull('archived_at')->with('definitionVersions')->get();
 
         foreach ($habits as $habit) {
-            $this->synchronizeHabit($habit, $calendarDate, $currentSeason, $seasons, $notBefore);
+            $this->synchronizeHabit($habit, $synchronizeThrough, $currentSeason ?? $cycle->latestSeason, $seasons, $notBefore, $calendarDate);
         }
 
-        return $currentSeason->refresh();
+        return $currentSeason?->refresh();
     }
 
     /** @param Collection<int, Season> $seasons */
@@ -51,13 +52,15 @@ class SynchronizeHabitOccurrences
         Season $currentSeason,
         Collection $seasons,
         ?CarbonImmutable $notBefore = null,
+        ?CarbonImmutable $resolutionDate = null,
     ): void {
-        DB::transaction(function () use ($habit, $today, $seasons, $notBefore): void {
+        $resolutionDate ??= $today;
+        DB::transaction(function () use ($habit, $today, $seasons, $notBefore, $resolutionDate): void {
             $lockedHabit = Habit::query()->lockForUpdate()->findOrFail($habit->id);
             $lockedHabit->load('definitionVersions');
             $pendingOccurrences = $lockedHabit->occurrences()
                 ->where('state', HabitOccurrenceState::Pending)
-                ->whereDate('occurrence_date', '<', $today);
+                ->whereDate('occurrence_date', '<', $resolutionDate);
 
             if ($notBefore !== null) {
                 $pendingOccurrences->whereDate('occurrence_date', '>=', $notBefore);
@@ -90,7 +93,7 @@ class SynchronizeHabitOccurrences
                         continue;
                     }
 
-                    $this->materializeRequiredOccurrence($lockedHabit, $definition, $season, $nextDate, $today);
+                    $this->materializeRequiredOccurrence($lockedHabit, $definition, $season, $nextDate, $resolutionDate);
                 }
 
                 $nextDate = $nextDate->addDay();

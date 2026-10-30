@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\Calendar\UserCalendar;
 use App\Services\Habits\HabitDefinitionResolver;
 use App\Services\Habits\HabitSchedule;
+use App\Services\Habits\NormalizeHabitNumericValue;
 use App\Services\Seasons\ResolveEditableSeason;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -28,6 +29,7 @@ class UpdateHabitOccurrence
         private readonly SynchronizeHabitOccurrences $synchronizeOccurrences,
         private readonly HabitDefinitionResolver $definitionResolver,
         private readonly HabitSchedule $schedule,
+        private readonly NormalizeHabitNumericValue $numericValues,
         private readonly RecalculateHabitProgression $recalculateProgression,
         private readonly UserCalendar $userCalendar,
     ) {}
@@ -64,7 +66,8 @@ class UpdateHabitOccurrence
                 return $this->resetOccurrence($occurrence, $calendarDate);
             }
 
-            $completed = (float) $value >= (float) $occurrence->target_snapshot;
+            $value = $this->numericValues->execute($value);
+            $completed = $this->numericValues->reachesTarget($value, $occurrence->target_snapshot);
             $state = $completed
                 ? HabitOccurrenceState::Completed
                 : $this->unresolvedState($occurrence, $calendarDate);

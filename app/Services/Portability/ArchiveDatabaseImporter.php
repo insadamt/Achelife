@@ -1,5 +1,7 @@
 <?php
 
+// Maintains versioned account portability; depends on explicit legacy adapters and verified progression snapshots for format 13.
+
 namespace App\Services\Portability;
 
 use App\Data\Portability\PortableTableDefinition;
@@ -74,6 +76,10 @@ class ArchiveDatabaseImporter
                 $definition->name,
                 $row,
             );
+
+            if ($definition->name === 'objectives' && (int) $archive->manifest['archive_format_version'] <= 12) {
+                $row['completed_on'] = null;
+            }
 
             if ($definition->name === 'users') {
                 $this->updateSafeProfile($user, $row);

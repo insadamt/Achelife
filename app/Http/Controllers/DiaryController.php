@@ -1,9 +1,12 @@
 <?php
 
+// Serves Diary navigation and autosave acknowledgements; depends on dated validation and explicit revision-conflict reporting.
+
 namespace App\Http\Controllers;
 
 use App\Actions\Diary\AutosaveDiaryEntry;
 use App\Actions\Seasons\ResolveUserSeasonCycle;
+use App\Exceptions\DiaryEntryConflict;
 use App\Http\Requests\AutosaveDiaryEntryRequest;
 use App\Models\DiarySetting;
 use App\Services\Calendar\UserCalendar;
@@ -52,7 +55,15 @@ class DiaryController extends Controller
     ): JsonResponse {
         $today = $calendar->today($request->user());
         $entryDate = $this->requiredDate($date, $today);
-        $entry = $autosave->execute($request->user(), $entryDate, $request->validated(), $today);
+        try {
+            $entry = $autosave->execute($request->user(), $entryDate, $request->validated(), $today);
+        } catch (DiaryEntryConflict $conflict) {
+            return response()->json([
+                'message' => $conflict->getMessage(),
+                'currentRevision' => $conflict->currentRevision,
+                'savedText' => $conflict->savedText,
+            ], 409);
+        }
 
         return response()->json([
             'entry' => [

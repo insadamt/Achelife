@@ -4,11 +4,13 @@
 
 namespace App\Actions\Diary;
 
+use App\Exceptions\DiaryEntryConflict;
 use App\Models\DiaryEntry;
 use App\Models\DiarySetting;
 use App\Models\User;
 use App\Services\Calendar\UserCalendar;
 use App\Services\Diary\DiaryContentNormalizer;
+use App\Services\Progression\ReconcileSeasonProgression;
 use App\Services\Seasons\ResolveEditableSeason;
 use App\Support\Diary\DiaryLanguageCatalog;
 use App\Support\Diary\DiaryMoodCatalog;
@@ -24,6 +26,7 @@ class AutosaveDiaryEntry
         private readonly DiaryLanguageCatalog $languageCatalog,
         private readonly DiaryMoodCatalog $moodCatalog,
         private readonly RecalculateDiaryProgression $recalculateProgression,
+        private readonly ReconcileSeasonProgression $reconcileSeason,
         private readonly UserCalendar $userCalendar,
     ) {}
 
@@ -44,6 +47,10 @@ class AutosaveDiaryEntry
                 ->lockForUpdate()
                 ->first();
             $incomingRevision = (int) $data['client_revision'];
+
+            if (array_key_exists('expected_revision', $data) && (int) $data['expected_revision'] !== ($entry?->client_revision ?? 0)) {
+                throw new DiaryEntryConflict($entry?->client_revision ?? 0, $entry?->plain_text ?? '');
+            }
 
             if ($entry !== null && $incomingRevision <= $entry->client_revision) {
                 return $entry;
@@ -66,6 +73,7 @@ class AutosaveDiaryEntry
                 'client_revision' => $incomingRevision,
             ];
 
+            $completionChanged = $entry === null || $entry->is_completed !== $attributes['is_completed'];
             if ($entry === null) {
                 $entry = $user->diaryEntries()->create(['entry_date' => $date->toDateString(), ...$attributes]);
             } else {
@@ -74,7 +82,11 @@ class AutosaveDiaryEntry
 
             $entry->mentions()->delete();
             $entry->mentions()->createMany($normalized->mentions);
-            $this->recalculateProgression->execute($user, $season, $calendarToday);
+            if ($completionChanged) {
+                $this->recalculateProgression->execute($user, $season, $calendarToday);
+            } else {
+                $this->reconcileSeason->execute($season);
+            }
 
             return $entry;
         }, 3);

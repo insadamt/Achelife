@@ -28,6 +28,10 @@ During an intermission, new seasonal activity pauses. You can still correct reco
 
 Past Seasons support corrections to Objectives, Habit outcomes, Diary entries, and violations. Use the Season selector on Habits or Constitution, select an older Diary date, or select a completed Season for Objectives. Completed Tasks can be marked incomplete to reverse their original reward before editing. SP, finalized Rank, recaps, and later Habit/Diary streak rewards update from the corrected records. Objective setup in an active Season still closes after Day 7. See [historical Season editing](historical-season-editing.md) for details.
 
+Historical Diary editing detects changes made in another editor. Your unsaved draft stays visible until you review the saved version and deliberately resolve the conflict. Numeric Habit values use three-decimal rounding consistently. Historical Objective completion keeps its actual edit timestamp and attributes activity to the original Season's last day.
+
+For existing-account consistency checks, see [the progression audit and repair guide](historical-season-integrity.md#existing-account-audit-and-repair).
+
 ## Tasks
 
 Create one-time or recurring Tasks with dates, subtasks, and importance. A checklist can contain as many steps as needed; press Enter to add each step or paste multiple lines to add a complete checklist at once. Complete or reschedule Tasks as needed; completion history keeps its original reward attribution.

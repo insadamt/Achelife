@@ -19,11 +19,13 @@ use App\Models\DiarySetting;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesObjectives;
+use Tests\Concerns\SeedsProgressionContributions;
 use Tests\TestCase;
 
 class ObjectiveProgressionTest extends TestCase
 {
     use CreatesObjectives, RefreshDatabase;
+    use SeedsProgressionContributions;
 
     public function test_completion_and_reversal_use_exact_rewards_after_setup_while_preserving_negative_sp(): void
     {
@@ -31,7 +33,7 @@ class ObjectiveProgressionTest extends TestCase
         $season = $user->seasons()->firstOrFail();
         $first = $this->createObjective($user, $season, 'First');
         $this->createObjective($user, $season, 'Second');
-        $season->update(['season_points' => -200]);
+        $this->seedProgressionContribution($user, $season, -200);
         CarbonImmutable::setTestNow('2026-08-08 10:00:00');
 
         $this->actingAs($user)
@@ -55,7 +57,7 @@ class ObjectiveProgressionTest extends TestCase
     {
         $user = $this->objectiveUserCreatedOn('2026-08-01', '2026-08-01');
         $season = $user->seasons()->firstOrFail();
-        $season->update(['season_points' => 40]);
+        $this->seedProgressionContribution($user, $season, 40);
         $first = $this->createObjective($user, $season, 'First');
         $this->toggleObjective($first, '2026-08-02');
         $this->assertSame(340, $season->refresh()->season_points);
@@ -86,11 +88,11 @@ class ObjectiveProgressionTest extends TestCase
     {
         $user = $this->objectiveUserCreatedOn('2026-08-01', '2026-08-01');
         $season = $user->seasons()->firstOrFail();
-        $season->update(['season_points' => 25]);
+        $this->seedProgressionContribution($user, $season, 24);
         $completed = $this->createObjective($user, $season, 'Completed');
         $incomplete = $this->createObjective($user, $season, 'Incomplete');
         $this->toggleObjective($completed, '2026-08-02');
-        $this->assertSame(175, $season->refresh()->season_points);
+        $this->assertSame(174, $season->refresh()->season_points);
 
         CarbonImmutable::setTestNow('2026-08-02 10:00:00');
         $this->actingAs($user)
@@ -98,7 +100,7 @@ class ObjectiveProgressionTest extends TestCase
             ->assertRedirect();
 
         $this->assertSame(300, $completed->refresh()->earned_sp);
-        $this->assertSame(325, $season->refresh()->season_points);
+        $this->assertSame(324, $season->refresh()->season_points);
 
         $replacement = $this->createObjective($user, $season, 'Replacement', '2026-08-02');
         $this->assertSame(150, $completed->refresh()->earned_sp);
@@ -108,7 +110,7 @@ class ObjectiveProgressionTest extends TestCase
 
         $this->assertSoftDeleted('objectives', ['id' => $completed->id]);
         $this->assertNull($replacement->refresh()->earned_sp);
-        $this->assertSame(25, $season->refresh()->season_points);
+        $this->assertSame(24, $season->refresh()->season_points);
     }
 
     public function test_completion_can_be_corrected_after_the_season_ends(): void

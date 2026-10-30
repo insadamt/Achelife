@@ -1,5 +1,7 @@
 <?php
 
+// Maintains versioned account portability; depends on explicit legacy adapters and verified progression snapshots for format 13.
+
 namespace App\Actions\Portability;
 
 use App\Data\Portability\AccountRestoreRequest;
@@ -12,6 +14,7 @@ use App\Services\Portability\AccountArchiveValidator;
 use App\Services\Portability\ArchiveDatabaseImporter;
 use App\Services\Portability\ArchiveStorage;
 use App\Services\Portability\RestoreCatchUpService;
+use App\Services\Progression\RebuildAccountProgression;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -25,6 +28,7 @@ class RestoreAccountArchive
         private readonly ArchiveStorage $storage,
         private readonly ArchiveDatabaseImporter $databaseImporter,
         private readonly RestoreCatchUpService $catchUp,
+        private readonly RebuildAccountProgression $rebuildProgression,
     ) {}
 
     public function execute(User $user, ValidatedArchive $previewedArchive, AccountRestoreRequest $request): RestoreResult
@@ -49,7 +53,14 @@ class RestoreAccountArchive
                 $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
                 $latestSeason = $this->databaseImporter->replaceAccountData($lockedUser, $archive);
 
-                return $this->catchUp->apply($lockedUser->refresh(), $latestSeason, $preview);
+                $summary = $this->catchUp->apply($lockedUser->refresh(), $latestSeason, $preview);
+                // Earlier formats did not promise verified derived snapshots; preserve inputs and rebuild them after bounded catch-up.
+
+                if ((int) $archive->manifest['archive_format_version'] <= 12) {
+                    $this->rebuildProgression->execute($lockedUser->refresh());
+                }
+
+                return $summary;
             }, 3);
 
             return new RestoreResult($summary, $safetyArchiveName);

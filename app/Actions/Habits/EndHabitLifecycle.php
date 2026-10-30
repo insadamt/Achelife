@@ -1,10 +1,11 @@
 <?php
 
+// Ends Habit activity and replays its remaining source records atomically; depends on occurrence synchronization and Season reconciliation.
+
 namespace App\Actions\Habits;
 
 use App\Models\Habit;
 use App\Models\HabitOccurrence;
-use App\Models\Season;
 use App\Models\User;
 use App\Services\Calendar\UserCalendar;
 use Carbon\CarbonImmutable;
@@ -57,7 +58,6 @@ class EndHabitLifecycle
                 ->first();
 
             if ($todayOccurrence !== null) {
-                $this->reverseExactReward($currentSeason, $todayOccurrence->earned_sp);
                 $todayOccurrence->delete();
                 $this->recalculateProgression->execute($lockedHabit, $currentSeason);
             }
@@ -72,15 +72,5 @@ class EndHabitLifecycle
                 $lockedHabit->save();
             }
         }, 3);
-    }
-
-    private function reverseExactReward(Season $season, int $reward): void
-    {
-        if ($reward === 0) {
-            return;
-        }
-
-        $lockedSeason = Season::query()->lockForUpdate()->findOrFail($season->id);
-        $lockedSeason->update(['season_points' => $lockedSeason->season_points - $reward]);
     }
 }

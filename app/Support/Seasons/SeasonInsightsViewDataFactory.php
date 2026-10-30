@@ -1,9 +1,12 @@
 <?php
 
+// Derives Season trajectories from activity dates; depends on bounded Objective dates so historical edits agree with stored totals.
+
 namespace App\Support\Seasons;
 
 use App\Models\Season;
 use App\Services\Calendar\UserCalendar;
+use App\Services\Objectives\ObjectiveCompletionDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -12,6 +15,7 @@ class SeasonInsightsViewDataFactory
     public function __construct(
         private readonly SeasonCloseoutViewDataFactory $seasonSummary,
         private readonly UserCalendar $calendar,
+        private readonly ObjectiveCompletionDate $objectiveDates,
     ) {}
 
     /** @return array<string, mixed> */
@@ -56,7 +60,9 @@ class SeasonInsightsViewDataFactory
         $this->addTimestampPoints($dailyPoints, $season, $season->rewardedTasks()->whereNotNull('completed_at')->get(['completed_at', 'earned_sp']), 'completed_at', 'earned_sp');
         $this->addDatePoints($dailyPoints, $season, $season->habitOccurrences()->get(['occurrence_date', 'earned_sp']), 'occurrence_date', 'earned_sp');
         $this->addDatePoints($dailyPoints, $season, $season->diaryEntries()->get(['entry_date', 'earned_sp']), 'entry_date', 'earned_sp');
-        $this->addTimestampPoints($dailyPoints, $season, $season->objectives()->whereNotNull('completed_at')->get(['completed_at', 'earned_sp']), 'completed_at', 'earned_sp');
+        foreach ($season->objectives()->whereNotNull('completed_at')->get() as $objective) {
+            $this->addPoints($dailyPoints, $season, $this->objectiveDates->forObjective($objective, $season), (int) $objective->earned_sp);
+        }
         $this->addDatePoints($dailyPoints, $season, $season->violations()->get(['violation_date', 'penalty_sp']), 'violation_date', 'penalty_sp');
 
         $cumulativePoints = 0;

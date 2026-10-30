@@ -1,5 +1,7 @@
 <?php
 
+// Synchronizes persisted Season boundaries and finalization; depends on calendar rules and derives finalized Rank from each stored balance.
+
 namespace App\Actions\Seasons;
 
 use App\Data\Seasons\SeasonCycleResult;
@@ -125,7 +127,8 @@ class ResolveUserSeasonCycle
     {
         $updates = [];
 
-        if ($season->rank === null || ! $this->seasonRankCalculator->supportsSnapshot($season->rank)) {
+        $expectedRank = $this->seasonRankCalculator->calculate($season->season_points)->key;
+        if ($season->rank !== $expectedRank) {
             $updates['rank'] = $this->seasonRankCalculator->calculate($season->season_points)->key;
         }
 

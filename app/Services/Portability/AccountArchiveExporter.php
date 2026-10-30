@@ -1,5 +1,7 @@
 <?php
 
+// Maintains versioned account portability; depends on explicit legacy adapters and verified progression snapshots for format 13.
+
 namespace App\Services\Portability;
 
 use App\Models\User;
@@ -10,7 +12,7 @@ use ZipArchive;
 
 class AccountArchiveExporter
 {
-    public const FORMAT_VERSION = 12;
+    public const FORMAT_VERSION = 13;
 
     public function __construct(
         private readonly PortableTableRegistry $tableRegistry,

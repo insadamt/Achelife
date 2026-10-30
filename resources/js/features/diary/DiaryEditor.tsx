@@ -1,8 +1,12 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+// Coordinates the writing surface and mention controls; depends on revision-confirmed autosave and explicit conflict resolution.
+
+import { forwardRef, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { Button, Dialog } from '../../components/ui';
 import { Popup } from '../../components/ui/Popup';
 import { contentToPlainText, formatDiaryDate, restoreMentionBoundarySpacing, titleCase } from './diaryPresentation';
+import { DiaryWriteConflictNotice } from './DiaryWriteConflictNotice';
+import { useDiaryAutosave } from './useDiaryAutosave';
 import { MoodWheelDialog } from './MoodWheelDialog';
 import { getTextareaCaretCoordinates } from './textareaCaret';
 import type { DiaryContentNode, DiaryDay, DiaryLanguage, DiaryPerson, DiarySaveResult, DiarySaveState, MoodCatalog } from './types';
@@ -107,7 +111,6 @@ export const DiaryEditor = forwardRef<DiaryEditorHandle, DiaryEditorProps>(funct
     const [languageCode, setLanguageCode] = useState(day.languageCode ?? '');
     const [mood, setMood] = useState(day.mood);
     const [moodGroup, setMoodGroup] = useState(day.moodGroup);
-    const [saveState, setSaveState] = useState<DiarySaveState>('idle');
     const [moodOpen, setMoodOpen] = useState(false);
     const [createName, setCreateName] = useState<string | null>(null);
     const [creatingPerson, setCreatingPerson] = useState(false);
@@ -118,10 +121,6 @@ export const DiaryEditor = forwardRef<DiaryEditorHandle, DiaryEditorProps>(funct
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const writingAreaRef = useRef<HTMLDivElement>(null);
     const suggestionsRef = useRef<HTMLDivElement>(null);
-    const revisionRef = useRef(day.clientRevision);
-    const initializedRef = useRef(restoredPlainText !== day.plainText);
-    const requestRef = useRef<AbortController | null>(null);
-    const saveTimeoutRef = useRef<number | null>(null);
     const activeLanguages = languages;
     const cursorTouchesMention = bindings.some((binding) => cursor > binding.start && cursor <= binding.end);
     const nextCharacterContinuesName = /^[\p{L}\p{N}_'-]$/u.test(plainText[cursor] ?? '');
@@ -144,109 +143,14 @@ export const DiaryEditor = forwardRef<DiaryEditorHandle, DiaryEditorProps>(funct
         mood: day.mood,
         moodGroup: day.moodGroup,
     }), [day.content, day.languageCode, day.mood, day.moodGroup]);
-    const latestSignatureRef = useRef(currentSignature);
-    const lastPersistedSignatureRef = useRef(initialPersistedSignature);
+    const { saveState, conflict, persistEntry } = useDiaryAutosave({
+        date: day.date, editable: day.editable, initialRevision: day.clientRevision,
+        initialSignature: initialPersistedSignature, signature: currentSignature,
+        initiallyModified: restoredPlainText !== day.plainText,
+        content, languageCode, mood, moodGroup, onSaved, onSaveStateChange,
+    });
 
-    const updateSaveState = useCallback((state: DiarySaveState) => {
-        setSaveState(state);
-        onSaveStateChange(state);
-    }, [onSaveStateChange]);
-
-    const persistEntry = useCallback(async () => {
-        if (!day.editable || currentSignature === lastPersistedSignatureRef.current) return true;
-
-        if (saveTimeoutRef.current !== null) {
-            window.clearTimeout(saveTimeoutRef.current);
-            saveTimeoutRef.current = null;
-        }
-
-        requestRef.current?.abort();
-        const controller = new AbortController();
-        requestRef.current = controller;
-        const revision = ++revisionRef.current;
-        const signatureBeingSaved = currentSignature;
-        updateSaveState('saving');
-
-        try {
-            const response = await fetch(`/diary/entries/${day.date}`, {
-                method: 'PUT',
-                credentials: 'same-origin',
-                signal: controller.signal,
-                headers: {
-                    Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '',
-                },
-                body: JSON.stringify({
-                    content,
-                    language_code: languageCode || null,
-                    mood,
-                    mood_group: moodGroup,
-                    client_revision: revision,
-                }),
-            });
-            if (!response.ok) throw new Error('Autosave failed');
-
-            const result = await response.json();
-            lastPersistedSignatureRef.current = signatureBeingSaved;
-            if (signatureBeingSaved === latestSignatureRef.current) updateSaveState('saved');
-            onSaved({
-                date: result.entry.date,
-                earnedSp: result.entry.earnedSp,
-                seasonPoints: result.seasonPoints,
-                state: result.entry.state,
-                characterCount: result.entry.characterCount,
-                languageCode: result.entry.languageCode,
-                languageName: result.entry.languageName,
-                mood: result.entry.mood,
-                moodGroup: result.entry.moodGroup,
-                streakAfter: result.entry.streakAfter,
-                multiplier: result.entry.multiplier,
-            });
-
-            return true;
-        } catch (error) {
-            if (error instanceof DOMException && error.name === 'AbortError') return false;
-            updateSaveState('error');
-
-            return false;
-        }
-    }, [content, currentSignature, day.date, day.editable, languageCode, mood, moodGroup, onSaved, updateSaveState]);
-
-    useEffect(() => {
-        if (!day.editable) return;
-        if (!initializedRef.current) {
-            initializedRef.current = true;
-            return;
-        }
-
-        saveTimeoutRef.current = window.setTimeout(() => void persistEntry(), 700);
-
-        return () => {
-            if (saveTimeoutRef.current !== null) window.clearTimeout(saveTimeoutRef.current);
-        };
-    }, [currentSignature, day.editable, persistEntry]);
-
-    useEffect(() => {
-        latestSignatureRef.current = currentSignature;
-    }, [currentSignature]);
-
-    useImperativeHandle(ref, () => ({ saveBeforeNavigation: persistEntry }), [persistEntry]);
-
-    useEffect(() => {
-        function warnAboutUnsavedEntry(event: BeforeUnloadEvent) {
-            if (latestSignatureRef.current === lastPersistedSignatureRef.current) return;
-            event.preventDefault();
-            event.returnValue = '';
-        }
-
-        window.addEventListener('beforeunload', warnAboutUnsavedEntry);
-
-        return () => {
-            requestRef.current?.abort();
-            window.removeEventListener('beforeunload', warnAboutUnsavedEntry);
-        };
-    }, []);
+    useImperativeHandle(ref, () => ({ saveBeforeNavigation: () => persistEntry() }), [persistEntry]);
 
     useLayoutEffect(() => {
         const textarea = textareaRef.current;
@@ -366,6 +270,7 @@ export const DiaryEditor = forwardRef<DiaryEditorHandle, DiaryEditorProps>(funct
     return (
         <>
             <section className="relative min-h-[58vh] px-5 py-6 sm:px-10 lg:px-14">
+                {conflict && <DiaryWriteConflictNotice onSaveDraft={() => void persistEntry(true)} savedText={conflict.savedText} saving={saveState === 'saving'} />}
                 <div className="mb-5 flex flex-wrap items-center gap-2" dir="ltr">
                     <button className={`focus-ring rounded-full border px-4 py-2 text-sm font-semibold hover:bg-surface-hover ${hasEnoughCharacters && !mood ? 'border-warning text-warning' : 'border-border-strong'}`} onClick={() => setMoodOpen(true)} type="button">
                         {mood ? `Mood: ${titleCase(mood)}` : 'Choose mood'}
@@ -377,7 +282,7 @@ export const DiaryEditor = forwardRef<DiaryEditorHandle, DiaryEditorProps>(funct
                             {activeLanguages.map((language) => <option className="bg-elevated" key={language.code} value={language.code}>{language.name}</option>)}
                         </select>
                     </label>
-                    {saveState === 'error' && <Button className="ml-auto" onClick={() => void persistEntry()} size="small" variant="ghost">Retry save</Button>}
+                    {saveState === 'error' && !conflict && <Button className="ml-auto" onClick={() => void persistEntry()} size="small" variant="ghost">Retry save</Button>}
                 </div>
                 <div className="relative" ref={writingAreaRef}>
                     <div className="diary-editor diary-editor-overlay pointer-events-none absolute inset-x-0 top-0 z-20 whitespace-pre-wrap text-xl leading-[1.9] text-foreground sm:text-2xl">

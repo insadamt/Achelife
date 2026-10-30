@@ -1,5 +1,7 @@
 <?php
 
+// Verifies progression using valid source contributions and transactional reconciliation, including retained module behavior.
+
 namespace Tests\Feature\Rank;
 
 use App\Actions\Constitution\CreateLaw;
@@ -10,11 +12,13 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\SeedsProgressionContributions;
 use Tests\TestCase;
 
 class RankProgressionTest extends TestCase
 {
     use RefreshDatabase;
+    use SeedsProgressionContributions;
 
     protected function setUp(): void
     {
@@ -26,7 +30,7 @@ class RankProgressionTest extends TestCase
     {
         $user = $this->activeUser();
         $season = $user->seasons()->firstOrFail();
-        $season->update(['season_points' => 1196]);
+        $this->seedProgressionContribution($user, $season, 1196);
         $task = $user->tasks()->create([
             'title' => 'Cross the threshold',
             'scheduled_date' => '2026-08-18',
@@ -45,7 +49,7 @@ class RankProgressionTest extends TestCase
     {
         $user = $this->activeUser();
         $season = $user->seasons()->firstOrFail();
-        $season->update(['season_points' => 1220]);
+        $this->seedProgressionContribution($user, $season, 1220);
         $law = app(CreateLaw::class)->execute($user, 'Protect focus', LawSeverity::Major);
 
         $this->actingAs($user)->from('/home')->post("/constitution/laws/{$law->id}/violations", [
@@ -68,7 +72,7 @@ class RankProgressionTest extends TestCase
             'Complete the Season mission',
             CarbonImmutable::parse('2026-08-05'),
         );
-        $season->update(['season_points' => 900]);
+        $this->seedProgressionContribution($user, $season, 900);
 
         $this->actingAs($user)->from('/home')->post("/seasons/{$season->id}/objectives/{$objective->id}/toggle")->assertRedirect('/home');
         $this->get('/home')->assertInertia(fn (Assert $page) => $page->where('currentSeason.rank.key', 'diamond_i'));

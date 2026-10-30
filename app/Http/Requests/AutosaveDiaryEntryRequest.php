@@ -1,5 +1,7 @@
 <?php
 
+// Validates Diary autosave payloads; the optional expected revision protects modern editors while preserving earlier payload shapes.
+
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
@@ -24,6 +26,7 @@ class AutosaveDiaryEntryRequest extends FormRequest
             'mood' => ['nullable', 'string', 'max:32'],
             'mood_group' => ['nullable', 'string', 'max:32'],
             'client_revision' => ['required', 'integer', 'min:1'],
+            'expected_revision' => ['sometimes', 'integer', 'min:0'],
         ];
     }
 }

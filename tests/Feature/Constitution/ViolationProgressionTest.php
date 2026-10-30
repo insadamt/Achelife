@@ -13,11 +13,13 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use Tests\Concerns\CreatesConstitution;
+use Tests\Concerns\SeedsProgressionContributions;
 use Tests\TestCase;
 
 class ViolationProgressionTest extends TestCase
 {
     use CreatesConstitution, RefreshDatabase;
+    use SeedsProgressionContributions;
 
     public function test_recording_a_violation_flashes_the_data_required_for_undo_feedback(): void
     {
@@ -81,7 +83,7 @@ class ViolationProgressionTest extends TestCase
             ['season_number' => 1],
             ['start_date' => '2026-08-01', 'end_date' => '2026-08-30'],
         );
-        $season->update(['season_points' => 1000]);
+        $this->seedProgressionContribution($user, $season, 1000);
 
         foreach (['2026-08-05', '2026-08-10', '2026-08-15'] as $date) {
             $this->recordViolation($user, $law, $date, '2026-08-15');
@@ -208,7 +210,7 @@ class ViolationProgressionTest extends TestCase
             ['season_number' => 1],
             ['start_date' => '2026-08-01', 'end_date' => '2026-08-30', 'season_points' => 30],
         );
-        $season->update(['season_points' => 30]);
+        $this->seedProgressionContribution($user, $season, 30);
 
         $violation = $this->recordViolation($user, $law, '2026-08-01');
 

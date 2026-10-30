@@ -9,6 +9,7 @@ use App\Models\Season;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Calendar\UserCalendar;
+use App\Services\Progression\ReconcileSeasonProgression;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,7 @@ class MarkTaskIncomplete
     public function __construct(
         private readonly ResolveUserSeasonCycle $resolveSeasonCycle,
         private readonly UserCalendar $userCalendar,
+        private readonly ReconcileSeasonProgression $reconcileSeason,
     ) {}
 
     public function execute(User $user, Task $task, ?CarbonImmutable $today = null): Task
@@ -38,7 +40,6 @@ class MarkTaskIncomplete
             }
 
             $rewardSeason = Season::query()->lockForUpdate()->findOrFail($lockedTask->reward_season_id);
-            $rewardSeason->update(['season_points' => $rewardSeason->season_points - $lockedTask->earned_sp]);
             $lockedTask->update([
                 'completed_at' => null,
                 'completion_timing' => null,
@@ -46,6 +47,8 @@ class MarkTaskIncomplete
                 'earned_sp' => null,
                 'reward_season_id' => null,
             ]);
+
+            $this->reconcileSeason->execute($rewardSeason);
 
             return $lockedTask->refresh();
         });

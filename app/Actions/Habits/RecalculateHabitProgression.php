@@ -1,6 +1,6 @@
 <?php
 
-// Replays Habit outcomes from an affected Season forward; depends on stored snapshots and the reward calculator to reconcile each Season by delta.
+// Replays Habit snapshots until a stable Season boundary; depends on stored rules, batched writes, and source-total reconciliation.
 
 namespace App\Actions\Habits;
 
@@ -9,15 +9,21 @@ use App\Models\Habit;
 use App\Models\HabitOccurrence;
 use App\Models\Season;
 use App\Services\Habits\HabitRewardCalculator;
+use App\Services\Progression\PersistProgressionSnapshots;
+use App\Services\Progression\ReconcileSeasonProgression;
 use Illuminate\Support\Facades\DB;
 
 class RecalculateHabitProgression
 {
-    public function __construct(private readonly HabitRewardCalculator $rewardCalculator) {}
+    public function __construct(
+        private readonly HabitRewardCalculator $rewardCalculator,
+        private readonly PersistProgressionSnapshots $persistSnapshots,
+        private readonly ReconcileSeasonProgression $reconcileSeason,
+    ) {}
 
-    public function execute(Habit $habit, Season $fromSeason): Habit
+    public function execute(Habit $habit, Season $fromSeason, bool $forceFullReplay = false): Habit
     {
-        return DB::transaction(function () use ($habit, $fromSeason): Habit {
+        return DB::transaction(function () use ($habit, $fromSeason, $forceFullReplay): Habit {
             $lockedHabit = Habit::withTrashed()->lockForUpdate()->findOrFail($habit->id);
             $seasons = Season::query()
                 ->where('user_id', $lockedHabit->user_id)
@@ -29,18 +35,26 @@ class RecalculateHabitProgression
             // A historical correction changes the baseline for every later Season of this Habit.
 
             foreach ($seasons as $season) {
-                $this->replaySeason($lockedHabit, $season);
+                [$streak, $boundaryChanged] = $this->replaySeason($lockedHabit, $season);
+                if (! $forceFullReplay && ! $boundaryChanged) {
+                    break;
+                }
+            }
+            // A reset can end propagation before the latest Season; preserve its already-valid current streak.
+
+            if (($forceFullReplay || $season->is($seasons->last())) && $lockedHabit->current_streak !== $streak) {
+                $lockedHabit->update(['current_streak' => $streak]);
             }
 
             return $lockedHabit->refresh();
         }, 3);
     }
 
-    private function replaySeason(Habit $lockedHabit, Season $lockedSeason): void
+    private function replaySeason(Habit $lockedHabit, Season $lockedSeason): array
     {
         $baselineOccurrence = HabitOccurrence::query()
             ->where('habit_id', $lockedHabit->id)
-            ->whereDate('occurrence_date', '<', $lockedSeason->start_date)
+            ->where('occurrence_date', '<', $lockedSeason->start_date->toDateString())
             ->latest('occurrence_date')
             ->lockForUpdate()
             ->first();
@@ -51,34 +65,22 @@ class RecalculateHabitProgression
             ->orderBy('occurrence_date')
             ->lockForUpdate()
             ->get();
-        $previousHabitReward = $occurrences->sum('earned_sp');
-        $recalculatedHabitReward = 0;
+        $oldBoundary = $occurrences->last()?->streak_after ?? $streak;
 
         foreach ($occurrences as $occurrence) {
             [$streak, $multiplier, $earnedSp] = $this->progressOccurrence($occurrence, $streak);
-            $recalculatedHabitReward += $earnedSp;
 
             $occurrence->fill([
                 'streak_after' => $streak,
                 'reward_multiplier' => $multiplier,
                 'earned_sp' => $earnedSp,
             ]);
-
-            if ($occurrence->isDirty()) {
-                $occurrence->save();
-            }
         }
 
-        $seasonPointDelta = $recalculatedHabitReward - $previousHabitReward;
-        $newSeasonPoints = $lockedSeason->season_points + $seasonPointDelta;
+        $this->persistSnapshots->execute($occurrences->filter(fn ($occurrence) => $occurrence->isDirty()));
+        $this->reconcileSeason->execute($lockedSeason);
 
-        if ($seasonPointDelta !== 0) {
-            $lockedSeason->update(['season_points' => $newSeasonPoints]);
-        }
-
-        if ($lockedHabit->current_streak !== $streak) {
-            $lockedHabit->update(['current_streak' => $streak]);
-        }
+        return [$streak, $oldBoundary !== $streak];
     }
 
     /** @return array{int, float, int} */

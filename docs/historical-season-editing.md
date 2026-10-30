@@ -10,13 +10,13 @@ Completed Seasons allow corrections without a separate unlock action. Their orig
 - **Constitution:** select a Season to record, correct, or delete its violations. Corrections stay within the original Season. Recalculate the affected Law's sequence and exact penalty delta there. Dates before Law creation and new violations on archived Laws remain unavailable.
 - **Tasks:** mark a historical completion incomplete to reverse its exact reward in the original Season. Edit or delete the reopened Task using the existing workflow. Completing it again uses the Season in which the new completion occurs.
 
-Each reward adjustment changes only its module's contribution. Updating a finalized Season's SP also refreshes its stored Rank; closeout and statistics read the corrected records. Habit and Diary corrections may change later Season rewards when a streak multiplier changes. Diary refreshes shared progress and calendar data after historical autosaves.
+Each source edit recalculates its dependent rewards and reconciles affected Season totals from all module records. Reconciliation also refreshes finalized Rank when SP is unchanged; closeout and statistics read the corrected records. Habit and Diary corrections may change later Season rewards when a streak multiplier changes. Diary refreshes shared progress and calendar data after historical autosaves.
 
 Future dates, dates before account or Habit creation, and dates outside persisted Seasons stay unavailable. Historical corrections during an intermission do not start a new Season or create gap activity. Season selection remains scoped to the current profile.
 
 ## Compatibility
 
-No database migration, archive version, route change, or mutation payload change is required. Existing accounts and earlier archive formats remain supported. The Habits and Constitution page responses retain their existing fields and add a `seasons` list; their optional `season` query selects a persisted Season owned by the profile.
+The integrity follow-up adds a nullable Objective activity date and advances new exports to format 13. Existing accounts and formats 1–12 remain readable through explicit adapters; legacy restore rebuilds unverified derived snapshots. Modern Diary saves add an optional expected revision while earlier payload shapes remain supported. See [integrity and performance fixes](historical-season-integrity.md) for migration, recovery, and conflict behavior. The Habits and Constitution page responses retain their existing fields and add a `seasons` list; their optional `season` query selects a persisted Season owned by the profile.
 
 Older phase documents describe the original locking behavior. This document supersedes those historical locking and frozen-rank rules.
 
@@ -26,7 +26,7 @@ Older phase documents describe the original locking behavior. This document supe
 
 Run `php artisan test --compact`, `./vendor/bin/pint --test`, `npm run types:check`, `npm run lint`, `npm run build`, and `git diff --check`.
 
-Verification on 2026-10-30: the full suite passed all 470 tests with 3,606 assertions. PHP formatting, TypeScript, ESLint, the production asset build, and whitespace checks passed. All changed files remain under 500 lines. No database migrations or installed Docker instance changes were needed.
+The initial historical-edit update passed 470 tests with 3,606 assertions. The integrity follow-up adds focused conflict, recovery, and semantic-archive coverage and is described in the [verification report](historical-season-integrity.md). PHP formatting, TypeScript, ESLint, the production asset build, and whitespace checks passed. All changed files remain under 500 lines. No database migrations or installed Docker instance changes were needed.
 
 ## Manual test checklist
 

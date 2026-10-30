@@ -23,11 +23,13 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\CreatesDiaryEntries;
 use Tests\Concerns\CreatesHabits;
+use Tests\Concerns\SeedsProgressionContributions;
 use Tests\TestCase;
 
 class HistoricalSeasonEditingTest extends TestCase
 {
     use CreatesDiaryEntries, CreatesHabits, RefreshDatabase;
+    use SeedsProgressionContributions;
 
     public function test_habit_correction_replays_later_season_rewards_and_is_idempotent(): void
     {
@@ -41,22 +43,22 @@ class HistoricalSeasonEditingTest extends TestCase
         $updates->toggleBoolean($user, $habit, CarbonImmutable::parse('2026-01-31'), CarbonImmutable::parse('2026-01-31'));
         $firstSeason = $user->seasons()->where('season_number', 1)->sole();
         $secondSeason = $user->seasons()->where('season_number', 2)->sole();
-        $firstSeason->increment('season_points', 17);
-        $secondSeason->increment('season_points', 23);
+        $this->seedProgressionContribution($user, $firstSeason, 16);
+        $this->seedProgressionContribution($user, $secondSeason, 24);
 
         $updates->toggleBoolean($user, $habit, CarbonImmutable::parse('2026-01-30'), CarbonImmutable::parse('2026-01-31'));
 
-        $this->assertSame(53, $firstSeason->refresh()->season_points);
-        $this->assertSame(29, $secondSeason->refresh()->season_points);
+        $this->assertSame(52, $firstSeason->refresh()->season_points);
+        $this->assertSame(30, $secondSeason->refresh()->season_points);
         $this->assertSame(10, $habit->refresh()->current_streak);
         $this->assertSame(6, $habit->occurrences()->whereDate('occurrence_date', '2026-01-31')->sole()->earned_sp);
         app(RecalculateHabitProgression::class)->execute($habit, $firstSeason);
-        $this->assertSame(53, $firstSeason->refresh()->season_points);
-        $this->assertSame(29, $secondSeason->refresh()->season_points);
+        $this->assertSame(52, $firstSeason->refresh()->season_points);
+        $this->assertSame(30, $secondSeason->refresh()->season_points);
 
         $updates->clear($user, $habit, CarbonImmutable::parse('2026-01-30'), CarbonImmutable::parse('2026-01-31'));
-        $this->assertSame(49, $firstSeason->refresh()->season_points);
-        $this->assertSame(27, $secondSeason->refresh()->season_points);
+        $this->assertSame(48, $firstSeason->refresh()->season_points);
+        $this->assertSame(28, $secondSeason->refresh()->season_points);
         $this->assertSame(1, $habit->refresh()->current_streak);
     }
 

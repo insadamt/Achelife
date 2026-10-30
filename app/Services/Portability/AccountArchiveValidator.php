@@ -1,5 +1,7 @@
 <?php
 
+// Validates structural integrity and versioned progression semantics; depends on explicit adapters so earlier archives remain readable.
+
 namespace App\Services\Portability;
 
 use App\Data\Portability\ValidatedArchive;
@@ -16,6 +18,7 @@ class AccountArchiveValidator
         private readonly ArchiveReader $reader,
         private readonly ArchiveFormatAdapterRegistry $formatAdapters,
         private readonly ArchiveSemanticValidator $semanticValidator,
+        private readonly ArchiveProgressionValidator $progressionValidator,
     ) {}
 
     public function validate(string $archivePath): ValidatedArchive
@@ -27,6 +30,7 @@ class AccountArchiveValidator
         $this->validateDeclaredFiles($entryNames, $manifest);
         $this->validateChecksums($archivePath, $manifest);
         $this->semanticValidator->validate($archivePath, $manifest);
+        $this->progressionValidator->validate($archivePath, $manifest);
 
         return new ValidatedArchive($archivePath, $manifest);
     }

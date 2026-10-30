@@ -1,11 +1,14 @@
 <?php
 
+// Completes Tasks using completion-time rules, then reconciles their Season in the same transaction; depends on recurrence and reward services.
+
 namespace App\Actions\Tasks;
 
 use App\Actions\Seasons\SynchronizeUserSeasons;
 use App\Models\Task;
 use App\Models\User;
 use App\Services\Calendar\UserCalendar;
+use App\Services\Progression\ReconcileSeasonProgression;
 use App\Services\Tasks\TaskRewardCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -17,6 +20,7 @@ class CompleteTask
     public function __construct(
         private readonly SynchronizeUserSeasons $synchronizeUserSeasons,
         private readonly TaskRewardCalculator $rewardCalculator,
+        private readonly ReconcileSeasonProgression $reconcileSeason,
         private readonly SynchronizeRecurringTaskOccurrences $synchronizeOccurrences,
         private readonly UserCalendar $userCalendar,
         private readonly TransitionTaskFocusSession $focusSessions,
@@ -51,7 +55,6 @@ class CompleteTask
                 $completionDate,
             );
 
-            $rewardSeason->increment('season_points', $reward->points);
             $lockedTask->update([
                 'completed_at' => $completionTime,
                 'completion_timing' => $reward->timing,
@@ -59,6 +62,8 @@ class CompleteTask
                 'earned_sp' => $reward->points,
                 'reward_season_id' => $rewardSeason->id,
             ]);
+
+            $this->reconcileSeason->execute($rewardSeason);
 
             if ($lockedTask->task_series_id !== null) {
                 $this->synchronizeOccurrences->synchronizeSeries(

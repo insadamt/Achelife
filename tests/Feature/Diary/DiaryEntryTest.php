@@ -9,11 +9,13 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\CreatesDiaryEntries;
+use Tests\Concerns\SeedsProgressionContributions;
 use Tests\TestCase;
 
 class DiaryEntryTest extends TestCase
 {
     use CreatesDiaryEntries, RefreshDatabase;
+    use SeedsProgressionContributions;
 
     public function test_diary_defaults_to_today_and_keeps_exactly_one_autosaved_entry_per_day(): void
     {
@@ -60,7 +62,7 @@ class DiaryEntryTest extends TestCase
         $user = $this->diaryUserCreatedOn('2026-08-01');
         $entry = $this->autosaveDiary($user, '2026-08-18', revision: 1);
         $season = $entry->season;
-        $season->increment('season_points', 12);
+        $this->seedProgressionContribution($user, $season, 12);
         $this->assertSame(16, $season->refresh()->season_points);
 
         $entry = $this->autosaveDiary($user, '2026-08-18', 'Too short', revision: 2);

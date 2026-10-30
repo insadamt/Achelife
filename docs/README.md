@@ -1,8 +1,12 @@
+This index connects current user workflows, operational guidance, and implementation references in `docs/`.
+
 # Documentation
 
 ## Use Achelife
 
 [User guide](user-guide.md) — setup, daily use, Seasons, Money, and account exports.
+
+[Historical edit integrity](historical-season-integrity.md) — corrected save/replay behavior, archive compatibility, audit/repair commands, performance, and manual checks.
 
 [Season stats](season-statistics.md) — on-demand Season trajectory, SP sources, outcomes, and comparison definitions.
 

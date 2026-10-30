@@ -1,3 +1,5 @@
+// Edits canonical Numeric values without locale grouping; depends on server-side decimal normalization and existing occurrence routes.
+
 import { router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
@@ -13,7 +15,7 @@ interface NumericValueDialogProps {
 }
 
 export function NumericValueDialog({ habit, day, onClose }: NumericValueDialogProps) {
-    const form = useForm({ value: day.numericValue ? formatNumber(day.numericValue) : '' });
+    const form = useForm({ value: day.numericValue !== null ? String(Number(day.numericValue)) : '' });
     const { closing, requestClose, onExitComplete } = useAnimatedDialogClose(onClose);
 
     function save(event: FormEvent) {

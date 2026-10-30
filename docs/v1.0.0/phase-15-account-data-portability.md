@@ -1,3 +1,5 @@
+> This phase records the portability foundation and its dependencies. [Historical integrity](../historical-season-integrity.md) extends it with format 13, nullable Objective activity dates, semantic snapshot verification, and explicit legacy rebuild adapters.
+
 # Phase 15 Account data portability
 
 ## Snapshot boundary

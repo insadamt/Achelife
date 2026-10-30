@@ -29,7 +29,7 @@ class Season extends Model
         static::saving(function (Season $season): void {
             // Historical corrections must refresh the stored rank used by recaps and account archives.
 
-            if ($season->finalized_at !== null && $season->isDirty('season_points')) {
+            if ($season->finalized_at !== null) {
                 $season->rank = app(SeasonRankCalculator::class)
                     ->calculate($season->season_points)->key;
             }

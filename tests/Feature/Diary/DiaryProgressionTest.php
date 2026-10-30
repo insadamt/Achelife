@@ -1,14 +1,18 @@
 <?php
 
+// Verifies progression using valid source contributions and transactional reconciliation, including retained module behavior.
+
 namespace Tests\Feature\Diary;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesDiaryEntries;
+use Tests\Concerns\SeedsProgressionContributions;
 use Tests\TestCase;
 
 class DiaryProgressionTest extends TestCase
 {
     use CreatesDiaryEntries, RefreshDatabase;
+    use SeedsProgressionContributions;
 
     public function test_tenth_and_twentieth_completed_days_use_writing_multipliers(): void
     {
@@ -40,7 +44,7 @@ class DiaryProgressionTest extends TestCase
         }
         $dayEleven = $this->autosaveDiary($user, '2026-08-11', revision: 11);
         $season = $dayEleven->season;
-        $season->increment('season_points', 16);
+        $this->seedProgressionContribution($user, $season, 16);
 
         $this->assertSame(1, $dayEleven->streak_after);
         $this->assertSame(56, $season->refresh()->season_points);

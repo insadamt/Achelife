@@ -1,5 +1,7 @@
 <?php
 
+// Builds a complete portable graph using valid source contributions and reward distributions for semantic archive regression tests.
+
 namespace Tests\Concerns;
 
 use App\Models\Season;
@@ -116,8 +118,8 @@ trait BuildsPortableAccounts
             'season_id' => $season->id,
             'entry_date' => '2026-08-01',
             'content' => json_encode([['type' => 'text', 'text' => 'A meaningful day with '], ['type' => 'mention', 'personId' => $personId, 'label' => 'Sam']]),
-            'plain_text' => 'A meaningful day with Sam',
-            'valid_character_count' => 25,
+            'plain_text' => 'A meaningful day with @Sam',
+            'valid_character_count' => 26,
             'language_code' => 'en',
             'language_name_snapshot' => 'English',
             'mood' => 'joyful',
@@ -130,12 +132,16 @@ trait BuildsPortableAccounts
             'created_at' => now(),
             'updated_at' => now(),
         ]);
-        DB::table('diary_entry_mentions')->insert(['diary_entry_id' => $diaryEntryId, 'person_id' => $personId, 'node_index' => 1, 'display_text' => 'Sam', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('diary_entry_mentions')->insert(['diary_entry_id' => $diaryEntryId, 'person_id' => $personId, 'node_index' => 1, 'display_text' => '@Sam', 'created_at' => now(), 'updated_at' => now()]);
         DB::table('diary_settings')->insert(['user_id' => $user->id, 'languages' => json_encode(['en']), 'created_at' => now(), 'updated_at' => now()]);
 
         $lawId = DB::table('laws')->insertGetId(['user_id' => $user->id, 'name' => 'Protect sleep', 'severity' => 'minor', 'created_on' => '2026-08-01', 'archived_at' => null, 'created_at' => now(), 'updated_at' => now()]);
         DB::table('violations')->insert(['user_id' => $user->id, 'law_id' => $lawId, 'season_id' => $season->id, 'violation_date' => '2026-08-04', 'severity_snapshot' => 'minor', 'base_penalty_snapshot' => '-10', 'sequence_number' => 1, 'penalty_sp' => -10, 'created_at' => now(), 'updated_at' => now()]);
         DB::table('objectives')->insert(['user_id' => $user->id, 'season_id' => $season->id, 'title' => 'Ship carefully', 'creation_order' => 1, 'completed_at' => '2026-08-20 10:00:00', 'earned_sp' => 100, 'deleted_at' => null, 'created_at' => now(), 'updated_at' => now()]);
+
+        foreach ([2, 3] as $order) {
+            DB::table('objectives')->insert(['user_id' => $user->id, 'season_id' => $season->id, 'title' => 'Remaining outcome '.$order, 'creation_order' => $order, 'completed_at' => null, 'earned_sp' => null, 'deleted_at' => null, 'created_at' => now(), 'updated_at' => now()]);
+        }
 
         $accountId = DB::table('money_accounts')->insertGetId(['user_id' => $user->id, 'name' => 'Main', 'currency' => 'USD', 'initial_balance_minor' => 10000, 'theme_index' => 1, 'visual_identifier' => '1234', 'archived_at' => null, 'created_at' => now(), 'updated_at' => now()]);
         $destinationAccountId = DB::table('money_accounts')->insertGetId(['user_id' => $user->id, 'name' => 'Savings', 'currency' => 'USD', 'initial_balance_minor' => 0, 'theme_index' => 2, 'visual_identifier' => '5678', 'archived_at' => null, 'created_at' => now(), 'updated_at' => now()]);
