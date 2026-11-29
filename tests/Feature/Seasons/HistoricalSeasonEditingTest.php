@@ -62,6 +62,41 @@ class HistoricalSeasonEditingTest extends TestCase
         $this->assertSame(1, $habit->refresh()->current_streak);
     }
 
+    public function test_habit_correction_replays_rewards_across_a_season_without_occurrences(): void
+    {
+        $user = $this->userCreatedOn('2026-01-01');
+        $habit = $this->createHabit($user, '2026-01-22');
+        $updates = app(UpdateHabitOccurrence::class);
+        foreach (range(22, 30) as $day) {
+            $date = CarbonImmutable::parse("2026-01-{$day}");
+            $updates->toggleBoolean($user, $habit, $date, $date);
+        }
+
+        $seasonTwoStart = CarbonImmutable::parse('2026-01-31');
+        $seasonThreeStart = CarbonImmutable::parse('2026-03-02');
+        $updates->toggleBoolean($user, $habit, $seasonTwoStart, $seasonTwoStart);
+        $updates->toggleBoolean($user, $habit, $seasonThreeStart, $seasonThreeStart);
+        [$first, $second, $third] = $user->seasons()->orderBy('season_number')->get()->all();
+
+        // Reproduce stored history with no Habit occurrences in the intervening Season.
+        $habit->occurrences()->where('season_id', $second->id)->delete();
+        app(RecalculateHabitProgression::class)->execute($habit, $first, forceFullReplay: true);
+        $this->assertSame(6, $third->refresh()->season_points);
+
+        $lastDayOfFirstSeason = CarbonImmutable::parse('2026-01-30');
+        $updates->clear($user, $habit, $lastDayOfFirstSeason, $seasonThreeStart);
+        $this->assertSame(32, $first->refresh()->season_points);
+        $this->assertSame(0, $second->refresh()->season_points);
+        $this->assertSame(4, $third->refresh()->season_points);
+        $this->assertSame(1, $habit->refresh()->current_streak);
+
+        $updates->toggleBoolean($user, $habit, $lastDayOfFirstSeason, $seasonThreeStart);
+        $this->assertSame(36, $first->refresh()->season_points);
+        $this->assertSame(6, $third->refresh()->season_points);
+        $this->assertSame(10, $habit->refresh()->current_streak);
+        $this->assertFalse($habit->occurrences()->where('season_id', $second->id)->exists());
+    }
+
     public function test_diary_correction_updates_later_streaks_and_preserves_stale_revision_guard(): void
     {
         $user = $this->diaryUserCreatedOn('2026-01-01');

@@ -35,8 +35,8 @@ class RecalculateHabitProgression
             // A historical correction changes the baseline for every later Season of this Habit.
 
             foreach ($seasons as $season) {
-                [$streak, $boundaryChanged] = $this->replaySeason($lockedHabit, $season);
-                if (! $forceFullReplay && ! $boundaryChanged) {
+                [$streak, $boundaryIsStable] = $this->replaySeason($lockedHabit, $season);
+                if (! $forceFullReplay && $boundaryIsStable) {
                     break;
                 }
             }
@@ -65,7 +65,7 @@ class RecalculateHabitProgression
             ->orderBy('occurrence_date')
             ->lockForUpdate()
             ->get();
-        $oldBoundary = $occurrences->last()?->streak_after ?? $streak;
+        $oldBoundary = $occurrences->last()?->streak_after;
 
         foreach ($occurrences as $occurrence) {
             [$streak, $multiplier, $earnedSp] = $this->progressOccurrence($occurrence, $streak);
@@ -80,7 +80,8 @@ class RecalculateHabitProgression
         $this->persistSnapshots->execute($occurrences->filter(fn ($occurrence) => $occurrence->isDirty()));
         $this->reconcileSeason->execute($lockedSeason);
 
-        return [$streak, $oldBoundary !== $streak];
+        // An empty Season has no saved boundary to prove that propagation can stop.
+        return [$streak, $oldBoundary !== null && $oldBoundary === $streak];
     }
 
     /** @return array{int, float, int} */
