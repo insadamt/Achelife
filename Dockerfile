@@ -156,8 +156,8 @@ WORKDIR /srv
 
 COPY --from=caddy-builder /usr/bin/caddy /usr/bin/caddy
 
-RUN apk upgrade --no-cache \
-    && apk add --no-cache ca-certificates curl libcap mailcap \
+RUN apk add --no-cache ca-certificates curl libcap mailcap \
+    && apk upgrade --no-cache \
     && setcap cap_net_bind_service=+ep /usr/bin/caddy \
     && caddy version
 
