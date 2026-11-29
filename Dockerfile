@@ -77,6 +77,7 @@ FROM php:8.4-fpm-alpine@sha256:6cb5e4ffa03a7c1b01bb5b120ab3684ef76b75aa5ca417e34
 WORKDIR /var/www/html
 
 RUN set -eux; \
+    apk upgrade --no-cache; \
     apk add --no-cache libzip; \
     apk add --no-cache --virtual .php-extension-build-dependencies $PHPIZE_DEPS libzip-dev; \
     docker-php-ext-install zip; \
